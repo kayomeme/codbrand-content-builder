@@ -77,6 +77,8 @@ Mobile viewport." and shows these values — and the editor writes exactly this 
   48 / 80 / 80 / 80, the padding 20 / 32 / 32 / 48, a margin 64 with a phone value of 24 → 24 / 64 / 64 / 64. All pass
   both validators.
 - **A gap must still be a fixed length here** — a `clamp()` in `"@mobile"` is dropped like any other (below).
+- **A grid's column count takes a state too** — `"@mobile":{"layout":{"columnCount":1}}`: "A row of boxes in a narrow
+  column". **A cover's height takes none**: "A cover photo on phones".
 - A button's or a navigation link's hover is a setting of the same kind: `block-supports.md` → "A button's hover".
 
 ### `clamp()` for a spacing step that ramps — padding and margin, never the block gap
@@ -155,9 +157,9 @@ strength of two measurements taken at 375px and 1440px — the two widths where 
 |---|---|
 | `wp:columns` | Stacks to single column below 782px. Configurable via `isStackedOnMobile`. |
 | `wp:group` (flex) | Children flow horizontally. Add `flexWrap:"wrap"` to allow wrap. |
-| `wp:group` (grid, columnCount) | Grid keeps fixed column count — does NOT auto-stack. Prefer `wp:columns` if mobile-stack is required. |
-| `wp:group` (grid, minimumColumnWidth) | Auto-fit grid — best for "as many columns as fit". |
-| `wp:cover` | Min-height applies on all viewports. Padding scales with presets. |
+| `wp:group` (grid, columnCount) | Grid keeps fixed column count — does NOT auto-stack, never wraps. A different count on tablets or phones is `"@tablet"` / `"@mobile"` `{"layout":{"columnCount":N}}` — "A row of boxes in a narrow column". |
+| `wp:group` (grid, minimumColumnWidth) | Auto-fit grid — best for "as many columns as fit" across a page; never for a row of boxes in a narrow column (below). |
+| `wp:cover` | Min-height applies on all viewports (none set: 430px, WordPress's cover CSS); a `"@mobile"` aspect ratio does not change it. Its photo on phones: "A cover photo on phones". |
 | `wp:media-text` | Stacks with image above text below ~600px. |
 | `wp:gallery` | Reflows to fewer columns on smaller widths. |
 
@@ -239,6 +241,107 @@ width" on this platform must account for the gutters — neither form of this re
 **So if you must use `minHeight`: measure the tallest card at BOTH the width just above the breakpoint
 AND at 375px, and only proceed if the mobile value is genuinely the larger one.** If it is not, the
 range is empty and no constant exists — go back to grid.
+
+## A row of boxes in a narrow column — a fixed column count per device
+
+A row of N boxes (trust badges, three steps, a set of features) is a grid with a **fixed column count**, changed per
+device as a setting — **never an auto-fit grid in a narrow column**: a product page's info or gallery column, a
+`wp:column`, a footer column, a box in the checkout. WordPress writes a minimum column width — alone, or WITH a column
+count — as `repeat(auto-fill, minmax(…))`: the grid drops a column whenever the column is narrower than N × the minimum
++ the gaps, so 3 boxes go 2 + 1, one box alone. In a narrow column that happens on computers.
+
+```html
+<!-- wp:group {"metadata":{"name":"Trust boxes"},"className":"cod-brand","style":{"spacing":{"blockGap":"12px"},"@tablet":{"layout":{"columnCount":1}},"@mobile":{"layout":{"columnCount":1}}},"layout":{"type":"grid","columnCount":3}} -->
+<div class="wp-block-group cod-brand"><!-- wp:group {"style":{"spacing":{"padding":{"top":"12px","right":"12px","bottom":"12px","left":"12px"}}},"layout":{"type":"default"}} -->
+<div class="wp-block-group" style="padding-top:12px;padding-right:12px;padding-bottom:12px;padding-left:12px"><!-- wp:paragraph -->
+<p>BOX 1</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"style":{"spacing":{"padding":{"top":"12px","right":"12px","bottom":"12px","left":"12px"}}},"layout":{"type":"default"}} -->
+<div class="wp-block-group" style="padding-top:12px;padding-right:12px;padding-bottom:12px;padding-left:12px"><!-- wp:paragraph -->
+<p>BOX 2</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->
+
+<!-- wp:group {"style":{"spacing":{"padding":{"top":"12px","right":"12px","bottom":"12px","left":"12px"}}},"layout":{"type":"default"}} -->
+<div class="wp-block-group" style="padding-top:12px;padding-right:12px;padding-bottom:12px;padding-left:12px"><!-- wp:paragraph -->
+<p>BOX 3</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group --></div>
+<!-- /wp:group -->
+```
+
+- The row above is a custom block's root (hence `cod-brand`); inside a section, drop the class.
+- **A grid's column count takes `"@tablet"` / `"@mobile"`** (WordPress 7.1 reads `layout` under a state). Pick a count
+  that leaves no box alone — one that divides N (3 → 3 or 1; 4 → 4, 2 or 1). One column on phones and in WordPress's
+  tablet range (481–782px) is the usual pick. Lines on phones instead of boxes is two copies of the row, shown by device
+  ("Phones only, or not on phones" below) — only when the phone layout is a different thing.
+- **Read the boxes at the narrowest width each count serves.** A fixed count never wraps, it squeezes: on computers a
+  product page's column is narrowest just above 782px (one store: 320px, ~99px per box at 3). If they do not hold
+  there, use fewer columns on computers too.
+- The merchant changes it in the block editor: the device menu → Mobile with **Responsive styles** on shows the grid's
+  "Max. columns" at its phone value (1); Desktop shows 3.
+- (a) warns on an auto-fit grid of 3+ boxes with `--placement=product` (a custom block placed on the product page) or
+  `--target=products`, and on one inside a `wp:column`.
+
+Measured on dev1 (WordPress 7.1.5, 29-11-2026, test page `/cb-test-g265-p4/`; at 390 the 448px column is the phone's
+375px), boxes per row:
+
+| 3 boxes | 390 | 768 | 1024 | 1440 |
+|---|---|---|---|---|
+| in a 448px column, auto-fit (minimum 11rem) | 2 + 1 | 2 + 1 | 2 + 1 | 2 + 1 |
+| in a 448px column, column count 3 + minimum 8rem | 2 + 1 | 3 | 3 | 3 |
+| in a 448px column, column count 3, `"@tablet"` / `"@mobile"` 1 | 1 + 1 + 1 | 1 + 1 + 1 | 3 | 3 |
+| in a 360px column, column count 3 + minimum 8rem | 2 + 1 | 2 + 1 | 2 + 1 | 2 + 1 |
+| in a 360px column, column count 3 | 3 | 3 | 3 | 3 |
+
+All pass both validators and the store's structural check; the editor reads every block as valid. The case behind it
+(one store's product page, 29-11-2026): trust boxes in an auto-fit grid (11rem) went 2 + 1 in the 448px info column at
+1024; a computer copy at column count 3 + minimum 8rem still went 2 + 1 at 783–900px (a 320–379px column) and held 3
+from 960px.
+
+## A cover photo on phones — the crop decides the file
+
+A cover fills its box with its photo, cropped (`object-fit: cover`). On a phone the box is the screen's width by the
+cover's height; when that crop is taller than the photo's own ratio, the photo is drawn **wider than the screen**:
+height × the file's width ÷ height (a 620px cover, a 3:2 photo: 930px). WordPress gives a cover that keeps its
+attachment id (or uses the featured image) a `srcset` with `sizes="(max-width: …px) 100vw, …px"`, so the browser picks
+the file for the screen's width, not the drawn width — and the picked file is enlarged. Sharp needs 1.5 file px per CSS
+px on a 2× phone (Lighthouse's "appropriate resolution": 0.75 × the screen's density). A 390px phone at 2× gets
+WordPress's 1024px size, so **the photo stays sharp while it is drawn no wider than 683px**:
+height × ratio ≤ 683 — 455px for a 3:2 file, 510px for 4:3, 384px for 16:9.
+
+Measured (dev1, WordPress 7.1.5, 29-11-2026: WordPress's own markup and files, in Chrome with no cache), a cover 620px
+tall with its attachment id, file picked → file px per CSS px:
+
+| Photo | 390, 2× | 390, 3× | 768, 2× | 1024, 2× | 1440, 2× |
+|---|---|---|---|---|---|
+| 2400 × 1792 (4:3) | 1024 → **1.23** | 1536 → 1.85 | 1536 → 1.85 | 2048 → 2.03 | 2400 → 1.68 |
+| the same, cropped 3:4 (1792 × 2400) | 1147 → 2.48 | 1529 → 3.30 | 1792 → 2.38 | 1792 → 1.78 | 1792 → **1.26** |
+| 2400 × 1792, no attachment id | 2.89 | 2.89 | 2.89 | 2.38 | 1.68 — the one file to every screen |
+
+Also measured there: a cover with **no min height is 430px tall** (WordPress's cover CSS), and a cover's min height is
+the same on every device — **an aspect ratio in `"@mobile"` does not shorten it**: the min height wins and the cover
+grows wider than the screen (827px on a 390px screen, the page scrolling sideways).
+
+What to do, in this order:
+
+1. **A phone height the file can fill** (height × ratio ≤ 683 on a 390px phone). For a cover taller on computers, set
+   its min height in **`vw`**: it shrinks with the screen and the content sets the phone height (43vw: 606px at 1440,
+   440 at 1024, 330 at 768, the content's own height at 390 — measured, sharp at every width); then read the phone
+   height against the bound. A min height in px is the same on phones.
+2. **A tall phone crop is the design → a file as tall as the crop**: a crop of the photo no wider than 683 ÷ the
+   height (a 620px cover: 1.1:1 — square or portrait), the subject placed with the focal point. The id stays and phones
+   get small files; computers show a band of it, and at 1440px on a 2× screen it wants a file ≥ 2160px wide —
+   WordPress scales an upload over 2560px down, so a 3:4 file stops at 1920px wide (1.35): say so in the hand-over.
+3. **Last: no attachment id, one file ≥ 1.5 × the widest drawn width** (a 620px cover, a 16:9 photo: 1102px drawn on a
+   phone → 1653px; 2160px for 1440px at 2×). Every screen downloads it — one store's hero, 2400px WebP: 536 KB on a
+   phone. Name its weight in the hand-over.
+
+(a) warns on a cover with an attachment id whose phone height × ratio passes 683px — the file's ratio from a WordPress
+size in its url ("-1024x765."), else a 3:2 photo assumed (a file already that tall: the warning does not apply) — and
+on an aspect ratio in `"@mobile"` / `"@tablet"` on a cover with a min height.
 
 ## Phones only, or not on phones — WordPress's per-device visibility
 

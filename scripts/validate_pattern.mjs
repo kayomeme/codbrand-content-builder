@@ -39,6 +39,11 @@
  *     (warnings — the spacing laws' L6)
  *   - one gap per container: no child margin, zeroed top margin or spacer making a second gap inside a container that
  *     sets one, or, with --block-gap=supported, inside any layout container (warnings — the spacing laws' L7)
+ *   - a cover photo on phones: a cover with an attachment id whose phone crop is taller than its file allows, so the
+ *     file WordPress's srcset picks is enlarged; an "@mobile" / "@tablet" aspect ratio on a cover with a min height
+ *     (warnings)
+ *   - a row of 3+ boxes in an auto-fit grid in a narrow column — --placement=product, --target=products or inside a
+ *     wp:column — which breaks with a box alone (warning)
  *
  * TWO MODES:
  *   node validate_pattern.mjs path/to/markup.html   validate ONE file — what an agent just made
@@ -50,6 +55,9 @@
  *   … --target=pages|pages-with-title|products|custom_blocks
  *                                                   where the content lands (SKILL.md step 2): decides how many h1s
  *                                                   it may hold — one on a page, none under a product
+ *   … --placement=product|cart|checkout|thankyou|category|footer
+ *                                                   for a custom block, the surface it is placed on: on a product
+ *                                                   page a row of boxes sits in a narrow column
  *
  * The corpus mode exists to keep the examples honest: they are what the next agent learns from, so
  * an example that would not itself pass the gate teaches a defect. It is NOT a publish step —
@@ -891,6 +899,127 @@ function directChildren(markers, i) {
   return kids;
 }
 
+/**
+ * A cover photo on phones. WordPress gives a cover's <img> (one that keeps its attachment id, or the featured image)
+ * a srcset with sizes "(max-width: Wpx) 100vw": the browser picks the file for the screen's WIDTH. object-fit:cover
+ * draws the photo at the cover's height × the file's ratio, which on a phone is wider than the screen as soon as the
+ * crop is taller than the file — so the picked file is enlarged. Sharp needs 1.5 file px per CSS px on a 2× phone
+ * (Lighthouse's 0.75 × density 2). Measured on WordPress 7.1.5 (one store, 29-11-2026, headless Chrome without
+ * cache): a 390px phone at 2× gets WordPress's 1024px size, so the photo stays sharp drawn up to 1024 ÷ 1.5 = 683px;
+ * a 620px cover with a 2400 × 1792 photo is drawn 830px wide — 1.23 file px per CSS px; 1.85 on a 3× screen; sharp
+ * from 768 up. A cover with no min height is still 430px tall (WordPress's cover CSS).
+ * The markup never holds the file's size: a WordPress size in the url ("-1024x765.") gives it, otherwise a 3:2 photo
+ * is assumed and the message gives the ratio that would be sharp. A cover without an attachment id gets no srcset —
+ * its one file goes to every screen — and is not judged.
+ * Also: a cover's min height is the same on every device, and an aspect ratio in "@mobile" / "@tablet" does not
+ * shorten it — the min height wins and the cover grows WIDER than the screen (measured: 827px on a 390px screen).
+ * WARNINGS.
+ */
+const PHONE = { width: 390, height: 844 };
+const SHARP_DRAWN_PX = 683; // 1024 ÷ 1.5: a 390px phone at 2× gets WordPress's 1024px size (measured 29-11-2026)
+const COVER_DEFAULT_MIN_HEIGHT = 430; // wp-includes/blocks/cover/style.css, WordPress 7.1.5
+const ASSUMED_RATIO = 1.5;
+
+function ratioValue(v) {
+  if (typeof v === "number") return v > 0 ? v : null;
+  if (typeof v !== "string") return null;
+  const m = v.trim().match(/^([\d.]+)\s*(?:\/\s*([\d.]+))?$/);
+  if (!m) return null;
+  const r = m[2] ? Number(m[1]) / Number(m[2]) : Number(m[1]);
+  return r > 0 && Number.isFinite(r) ? r : null;
+}
+
+/** The cover's height on a 390 × 844 phone (its least: content can make it taller), or null when unknown. */
+function coverPhoneHeight(a) {
+  const aspect = ratioValue(a?.style?.dimensions?.aspectRatio);
+  if (aspect) return { px: PHONE.width / aspect, how: `aspect ratio ${a.style.dimensions.aspectRatio}` };
+  const n = Number(a?.minHeight);
+  if (a?.minHeight == null || a.minHeight === "") return { px: COVER_DEFAULT_MIN_HEIGHT, how: `no min height: WordPress's cover CSS gives ${COVER_DEFAULT_MIN_HEIGHT}px` };
+  if (!(n > 0)) return null;
+  const unit = String(a.minHeightUnit || "px").toLowerCase();
+  const per = { px: 1, em: 16, rem: 16, vh: PHONE.height / 100, svh: PHONE.height / 100, lvh: PHONE.height / 100,
+    dvh: PHONE.height / 100, vw: PHONE.width / 100, svw: PHONE.width / 100, lvw: PHONE.width / 100, dvw: PHONE.width / 100 }[unit];
+  if (!per) return null;
+  return { px: n * per, how: `min height ${n}${unit}` };
+}
+
+function checkCoverPhoneCrop(markers) {
+  const warns = [];
+  for (const m of markers) {
+    if (m.kind === "close" || m.name !== "cover") continue;
+    const a = m.attrs ?? {};
+    if (a.minHeight != null && a.minHeight !== "") {
+      for (const state of ["@mobile", "@tablet"]) {
+        const ar = a.style?.[state]?.dimensions?.aspectRatio;
+        if (ar == null || ar === "" || ar === "auto") continue;
+        warns.push(`wp:cover at offset ${m.position}: "${state}" aspectRatio "${ar}" does not shorten a cover that has a min height (${a.minHeight}${a.minHeightUnit || "px"}) — the min height wins and the cover grows wider than the screen (measured on WordPress 7.1.5: 827px wide on a 390px screen). A cover's min height is the same on every device; for a shorter cover on phones see references/responsive.md → "A cover photo on phones".`);
+      }
+    }
+    if (a.backgroundType && a.backgroundType !== "image") continue;
+    if (a.hasParallax || a.isRepeated) continue;
+    if (!(a.id || a.useFeaturedImage)) continue;
+    const h = coverPhoneHeight(a);
+    if (!h) continue;
+    const sized = String(a.url || "").match(/-(\d+)x(\d+)(?:-[a-z0-9]+)?\.(?:jpe?g|png|webp|avif|gif)(?:\?|$)/i);
+    const ratio = sized ? Number(sized[1]) / Number(sized[2]) : ASSUMED_RATIO;
+    const drawn = Math.max(PHONE.width, h.px * ratio);
+    if (drawn <= SHARP_DRAWN_PX) continue;
+    const H = Math.round(h.px);
+    const fit = (SHARP_DRAWN_PX / h.px).toFixed(2);
+    const fileText = sized ? `its file (${sized[1]} × ${sized[2]}, ${ratio.toFixed(2)}:1)` : "a 3:2 photo (the markup does not say the file's size)";
+    warns.push(`wp:cover at offset ${m.position}: on a 390px phone this cover is ${H}px tall (${h.how}), so ${fileText} is drawn ${Math.round(drawn)}px wide — ${(drawn / PHONE.width).toFixed(1)}× the screen — while WordPress's srcset picks the file for the screen's width (a 2× phone gets the 1024px size): soft (measured on WordPress 7.1.5: a 620px cover, a 4:3 photo, 1.23 file px per CSS px where 1.5 is sharp). Sharp needs the photo drawn no wider than ${SHARP_DRAWN_PX}px: a file no wider than ${fit}:1 for this height (a crop of the photo as tall as the phone's), or a cover no taller than ${Math.floor(SHARP_DRAWN_PX / ratio)}px on phones for this file — references/responsive.md → "A cover photo on phones".${sized ? "" : " If the file is already that tall, this does not apply."}`);
+  }
+  return warns;
+}
+
+/**
+ * A row of boxes in a narrow column. WordPress writes a grid with a minimum column width and no column count — or
+ * neither (it then uses 12rem), or a column count WITH a minimum width — as auto-fill: it drops a column whenever the
+ * container is narrower than N × the minimum + the gaps, so a row of 3 boxes goes 2 + 1, one box alone. In a narrow
+ * column that happens on computers. Measured on WordPress 7.1.5 (one store, 29-11-2026), 3 boxes in a 448px column:
+ * minimum 11rem → 2 + 1 at 768 / 1024 / 1440; column count 3 + minimum 8rem → 3, but 2 + 1 at 375 and in a 360px
+ * column; column count 3 with "@tablet" / "@mobile" column count 1 → 1 + 1 + 1 at 390 and 768, 3 at 1024 and 1440.
+ * Judged where the column is known to be narrow: --placement=product, --target=products, or inside a wp:column.
+ * WARNINGS.
+ */
+const PLACEMENTS = ["product", "cart", "checkout", "thankyou", "category", "footer"];
+
+function lengthPx(v) {
+  const m = String(v ?? "").trim().match(/^([\d.]+)(px|rem|em)$/);
+  return m ? Number(m[1]) * (m[2] === "px" ? 1 : 16) : null;
+}
+
+function checkBoxRowGrid(markers, options = {}) {
+  const warns = [];
+  const productPage = options.placement === "product" || options.target === "products";
+  const where = options.placement === "product" ? "on a product page (--placement=product)" : "in a product's content (--target=products)";
+  const stack = [];
+  for (let i = 0; i < markers.length; i++) {
+    const m = markers[i];
+    if (m.kind === "close") { stack.pop(); continue; }
+    const inColumn = stack.some((s) => s.name === "column");
+    if (m.kind === "open") stack.push(m);
+    if (m.kind !== "open" || m.name !== "group") continue;
+    const layout = m.attrs?.layout ?? {};
+    if (layout.type !== "grid") continue;
+    if (layout.columnCount && !layout.minimumColumnWidth) continue;
+    if (!productPage && !inColumn) continue;
+    const n = directChildren(markers, i).filter((k) => k.kind !== "close").length;
+    if (n < 3) continue;
+    const min = layout.minimumColumnWidth || "12rem";
+    const minPx = lengthPx(min);
+    const gap = m.attrs?.style?.spacing?.blockGap;
+    const gapPx = lengthPx(typeof gap === "object" ? gap?.left : gap);
+    const cols = layout.columnCount ? Math.min(layout.columnCount, n) : n;
+    const need = minPx != null ? ` (${cols} × ${minPx}px${gapPx != null ? ` + ${cols - 1} × ${gapPx}px` : " + the gaps"} = ${cols * minPx + (cols - 1) * (gapPx ?? 0)}px${gapPx != null ? "" : " and more"})` : "";
+    const kind = layout.columnCount ? `a column count of ${layout.columnCount} WITH a minimum column width "${min}", which WordPress also writes as auto-fill` : layout.minimumColumnWidth ? `an auto-fit grid (minimum column width "${min}")` : `an auto-fit grid (no column count: WordPress uses a 12rem minimum)`;
+    const counts = [...Array(n).keys()].map((k) => k + 1).filter((d) => n % d === 0);
+    const pick = [...counts].reverse().find((d) => d > 1 && d <= 3) ?? n;
+    warns.push(`wp:group at offset ${m.position} is a row of ${n} boxes in ${kind}, ${inColumn && !productPage ? "inside a wp:column" : where} — it drops a column whenever the column is narrower than ${cols} boxes need${need}, and the row breaks with a box alone (measured on WordPress 7.1.5: 3 boxes at minimum 11rem went 2 + 1 in a 448px column at 1024 and 1440). Give the row a fixed column count per device, one that leaves no box alone (for ${n}: ${counts.join(", ")}): "layout":{"type":"grid","columnCount":${pick}} with "style":{"@tablet":{"layout":{"columnCount":1}},"@mobile":{"layout":{"columnCount":1}}} — references/responsive.md → "A row of boxes in a narrow column".`);
+  }
+  return warns;
+}
+
 /** A row that draws its own divider: a top or bottom border and no other side. A full border is a card. */
 function drawsOnlyADivider(attrs) {
   const b = attrs?.style?.border;
@@ -1510,6 +1639,8 @@ function checkDetailsRowPadding(markers) {
  * checkBlockGapReliance.
  * options.target — where the content lands (one of TARGETS); it decides how many h1s it may hold. Optional; see
  * checkH1ForTarget.
+ * options.placement — for a custom block, the surface it is placed on (one of PLACEMENTS); on a product page a row of
+ * boxes sits in a narrow column. Optional; see checkBoxRowGrid.
  */
 export function validateMarkup(markup, options = {}) {
   const errors = [];
@@ -1531,7 +1662,9 @@ export function validateMarkup(markup, options = {}) {
     for (const issue of checkHtmlOutsideBlocks(markup, markers)) errors.push(issue);
     for (const issue of checkDividerRowsGap(markers)) warnings.push(issue);
     for (const issue of checkGapBuildRule(markers, options.blockGapSupported === true)) warnings.push(issue);
+    for (const issue of checkBoxRowGrid(markers, options)) warnings.push(issue);
   }
+  for (const issue of checkCoverPhoneCrop(markers)) warnings.push(issue);
   for (const issue of checkSpacingScale(markers)) warnings.push(issue);
 
   for (const issue of checkHtmlCorruption(markup, false)) errors.push(issue);
@@ -1632,14 +1765,15 @@ async function designFindings(markup) {
 }
 
 /**
- * `[markup file or examples dir] [--block-types=<file>] [--block-gap=supported] [--target=<where it lands>]`, each
- * also as `--option value`. An option's value is never taken for the markup file.
+ * `[markup file or examples dir] [--block-types=<file>] [--block-gap=supported] [--target=<where it lands>]
+ * [--placement=<surface>]`, each also as `--option value`. An option's value is never taken for the markup file.
  */
 function parseArgs(argv) {
   let target = null;
   let typesFile = null;
   let blockGap = null;
   let landsOn = null;
+  let placedOn = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--block-types") { typesFile = argv[++i] ?? ""; continue; }
@@ -1648,10 +1782,19 @@ function parseArgs(argv) {
     if (a.startsWith("--block-gap=")) { blockGap = a.slice("--block-gap=".length); continue; }
     if (a === "--target") { landsOn = argv[++i] ?? ""; continue; }
     if (a.startsWith("--target=")) { landsOn = a.slice("--target=".length); continue; }
+    if (a === "--placement") { placedOn = argv[++i] ?? ""; continue; }
+    if (a.startsWith("--placement=")) { placedOn = a.slice("--placement=".length); continue; }
     if (a.startsWith("--")) continue;
     if (target === null) target = a;
   }
-  return { target, typesFile, blockGap, landsOn };
+  return { target, typesFile, blockGap, landsOn, placedOn };
+}
+
+/** --placement names the surface a custom block is placed on, as the placements door names it. Unknown → an error. */
+function readPlacement(value) {
+  if (value === null) return { placement: null };
+  if (PLACEMENTS.includes(value)) return { placement: value };
+  return { error: `--placement: "${value}" is not one of ${PLACEMENTS.join(", ")} — the surface a custom block is placed on (its placement's consumer_compo, /docs/custom_block_placements).` };
 }
 
 /** --target names where the content lands (SKILL.md step 2). An unknown value is an error, never a silent skip. */
@@ -1681,12 +1824,13 @@ function loadBlockTypes(file) {
 }
 
 async function main() {
-  const { target: arg, typesFile, blockGap, landsOn } = parseArgs(process.argv.slice(2));
+  const { target: arg, typesFile, blockGap, landsOn, placedOn } = parseArgs(process.argv.slice(2));
   const types = loadBlockTypes(typesFile);
   const gap = readBlockGap(blockGap);
   const lands = readTarget(landsOn);
-  const optionErrors = [types.error, gap.error, lands.error].filter(Boolean);
-  const options = { blockTypes: types.blockTypes, blockGapSupported: gap.blockGapSupported, target: lands.target };
+  const placed = readPlacement(placedOn);
+  const optionErrors = [types.error, gap.error, lands.error, placed.error].filter(Boolean);
+  const options = { blockTypes: types.blockTypes, blockGapSupported: gap.blockGapSupported, target: lands.target, placement: placed.placement };
 
   // SINGLE-FILE MODE — validate one markup file (what an agent just generated).
   if (arg && existsFile(path.resolve(process.cwd(), arg))) {

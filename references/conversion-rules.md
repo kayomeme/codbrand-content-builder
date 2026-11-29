@@ -509,7 +509,7 @@ flagged — those own their own inset and are each checked in their own right.
 | Source | Native block | Notes |
 |---|---|---|
 | `<section>` / `<div>` with background, padding | `wp:group` with `align:"full"` and `style.spacing.padding` | Default container. |
-| `<div>` with background image + overlay text | `wp:cover` | Use `dimRatio` for overlay opacity. |
+| `<div>` with background image + overlay text | `wp:cover` | Use `dimRatio` for overlay opacity. Its photo on phones: `responsive.md` → "A cover photo on phones". |
 | `<div>` with display:flex row (2-N children) | `wp:columns` | Auto-stacks on mobile. |
 | `<div>` with display:flex (justify/align) on small inner items | `wp:group` with `layout.type:"flex"` | For button rows, icon+text pairs. |
 | `<div>` with display:grid | **`wp:group` with `layout.type:"grid"` — FIRST CHOICE.** `wp:columns` only when a row must stay N-up below grid's auto-fit threshold. | Grid keeps the property `display:grid` had: it stretches every cell to the row height for free. ⚠️ **`wp:columns` silently LOSES that** — it stretches the COLUMN but NOT the inner card `wp:group`, so a shorter card leaves a gap inside its own full-height column and the painted backgrounds misalign (measured: cards 350px vs 358px, bottom edges **9px apart**, both columns 358px). The `minHeight` workarounds for that have BOTH failed on a real store. Read `responsive.md` → "Equal-height cards — USE GRID" before choosing, including the blockGap-gap caveat and the earlier auto-fit stacking threshold. |
