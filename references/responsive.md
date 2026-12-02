@@ -67,8 +67,13 @@ Mobile viewport." and shows these values — and the editor writes exactly this 
   (`settings.viewport`) — the same as "Phones only, or not on phones" below, not a store's own phone width (767px on a
   CodBrand storefront, whose 481–767px is WordPress's tablet).
 - **A space that differs on phones is always written this way** (since 25-11-2026): the store's step on computers
-  as the value, its phone step in **both** `"@mobile"` and `"@tablet"` — a store's phone is narrower than 768px, so
-  WordPress's tablet range is mostly the store's phone; the two differ only at 768–782px. The steps come from the
+  as the value, its phone step in `"@mobile"`, and in `"@tablet"` the phone step **when the store's computer steps have
+  it too** — a store's phone is narrower than 768px, so WordPress's tablet range (481–782px) is mostly the store's
+  phone, but at 768–782px the store is on its computer steps. A phone step the computer steps lack takes, in
+  `"@tablet"`, the nearest value both lists share (a tie to the larger). On the shipped Spacing designs that is only
+  Group's 20px → 24 (both lists share 8 / 12 / 16 / 24 / 48px). Measured on one store (02-12-2026): a grid gap of 64px
+  with 20 in both states read 20px at 768, off the computer steps (the store's live check, L6); with 48 in
+  `"@tablet"`, nothing at 768. The steps come from the
   store's Spacing designs (`theme-tokens.md` → "Spacing comes from the store's Spacing designs"); a loose value above
   20px takes `max(20, the scale step nearest 0.7 × the computer value)` on phones, 20px or less stays the same (the
   spacing laws' phone rule). A `clamp()` ramps through values off the scale between its ends (next section), so (a)

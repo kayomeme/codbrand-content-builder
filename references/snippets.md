@@ -17,7 +17,7 @@
 <!-- /wp:group -->
 ```
 
-Slots: section name, background color, paddings — the store's steps (`theme-tokens.md` → "Spacing comes from the store's Spacing designs"): the section's step on computers as the value, its phone step in `"@mobile"` and `"@tablet"` (64 / 48px and 40 / 32px here, the shipped steps and the phone rule). `cod-brand` and `metadata.name` are mandatory (validator enforces cod-brand).
+Slots: section name, background color, paddings — the store's steps (`theme-tokens.md` → "Spacing comes from the store's Spacing designs"): the section's step on computers as the value, its phone step in `"@mobile"` and `"@tablet"` (64 / 48px and 40 / 32px here, the shipped steps and the phone rule; `"@tablet"` takes a phone step only when the computer steps have it too — `responsive.md` → "A different value on phones or tablets"). `cod-brand` and `metadata.name` are mandatory (validator enforces cod-brand).
 
 ⚠️ **This snippet sets NO `contentSize`, because it cannot know your destination** — the same reasoning as `blockGap` below, and the same fix: **detect first.**
 

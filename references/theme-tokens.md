@@ -116,8 +116,9 @@ computers and one on phones (a store's phone is narrower than 768px). Read them 
 never by an id remembered from another store.
 
 **A Spacing design prints no class and no variable** — the plugin writes its px into the designs that use it. So page
-content writes the px itself: the computer value as the value, the phone value in `"@mobile"` and `"@tablet"`
-(`responsive.md` → "A different value on phones or tablets"). **Never `var(--cl-spacing-N)`**: that is the name a design
+content writes the px itself: the computer value as the value, the phone value in `"@mobile"`, and in `"@tablet"`
+when the computer steps have it too — else the nearest value both lists share (`responsive.md` → "A different value
+on phones or tablets"). **Never `var(--cl-spacing-N)`**: that is the name a design
 system gives the design, and no storefront defines it — the space renders as nothing (measured on a store, 25-11-2026:
 padding 0px; (a) warns). Content written this way does not follow a later edit of the design: say so in the hand-over.
 

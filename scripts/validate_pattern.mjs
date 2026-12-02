@@ -846,8 +846,8 @@ function checkGapBuildRule(markers, blockGapSupported = false) {
     if (carried) {
       const values = [...new Set(tops.map(String))];
       warns.push(values.length > 1
-        ? `wp:${m.name} at offset ${m.position}: its gap is "0" and its children's top margins make ${values.length} gaps (${values.slice(0, 3).join(" / ")}) — one gap per container, set on the parent (the spacing laws, L7: codbrand-store-blueprint → references/spacing.md). Give the ${m.name} one blockGap (the step on computers, the phone step in "@mobile" / "@tablet") and put the children spaced differently in a nested group with its own gap.`
-        : `wp:${m.name} at offset ${m.position}: its gap is "0" and every child after the first carries the space as margin-top "${values[0]}" — the space belongs on the parent (the spacing laws, L7: codbrand-store-blueprint → references/spacing.md): give the ${m.name} that blockGap (the step on computers, the phone step in "@mobile" / "@tablet"; a gap takes no clamp()) and remove the children's margins.`);
+        ? `wp:${m.name} at offset ${m.position}: its gap is "0" and its children's top margins make ${values.length} gaps (${values.slice(0, 3).join(" / ")}) — one gap per container, set on the parent (the spacing laws, L7: codbrand-store-blueprint → references/spacing.md). Give the ${m.name} one blockGap (the step on computers, the phone step in "@mobile" / "@tablet" as references/responsive.md → "A different value on phones or tablets" says) and put the children spaced differently in a nested group with its own gap.`
+        : `wp:${m.name} at offset ${m.position}: its gap is "0" and every child after the first carries the space as margin-top "${values[0]}" — the space belongs on the parent (the spacing laws, L7: codbrand-store-blueprint → references/spacing.md): give the ${m.name} that blockGap (the step on computers, the phone step in "@mobile" / "@tablet" as references/responsive.md → "A different value on phones or tablets" says; a gap takes no clamp()) and remove the children's margins.`);
       continue;
     }
 
