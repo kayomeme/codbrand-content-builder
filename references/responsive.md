@@ -76,6 +76,11 @@ Mobile viewport." and shows these values — and the editor writes exactly this 
   12 / 12 / 16 / 16px at 390 / 768 / 1024 / 1440. Measured on one store (dev1, WordPress 7.1.4, 16-11-2026) at 390 / 600 / 768 / 1423px: the gap above
   48 / 80 / 80 / 80, the padding 20 / 32 / 32 / 48, a margin 64 with a phone value of 24 → 24 / 64 / 64 / 64. All pass
   both validators.
+- **Except where the space touches one the store draws.** A CodBrand store's own spaces (zones, placements, Spacing
+  designs) switch to phones below 768px, `"@tablet"` up to 782px: a block's space that ADDS to the store's reads a
+  phone step plus a computer step at 768–782px. Set such a space on one side only — the store's (a custom block's
+  placement, its box design): `output-format.md` → `custom_blocks`, measured there (56px at 768 where 48 / 64 were
+  meant). Inside the block, both sides are WordPress's and the rule above holds.
 - **A gap must still be a fixed length here** — a `clamp()` in `"@mobile"` is dropped like any other (below).
 - **A grid's column count takes a state too** — `"@mobile":{"layout":{"columnCount":1}}`: "A row of boxes in a narrow
   column". **A cover's height takes none**: "A cover photo on phones".

@@ -44,6 +44,8 @@
  *     (warnings)
  *   - a row of 3+ boxes in an auto-fit grid in a narrow column — --placement=product, --target=products or inside a
  *     wp:column — which breaks with a box alone (warning)
+ *   - a custom block's root whose top / bottom space changes per device, adding to the space its placement draws —
+ *     off the steps at 768–782px (warning; --target=custom_blocks or --placement)
  *
  * TWO MODES:
  *   node validate_pattern.mjs path/to/markup.html   validate ONE file — what an agent just made
@@ -1020,6 +1022,44 @@ function checkBoxRowGrid(markers, options = {}) {
   return warns;
 }
 
+/**
+ * A custom block's outer space that changes per device. Where the block is placed, the store already draws the space
+ * above and below it (the placement, a zone, a Spacing design) and switches it to phones below 768px on a CodBrand
+ * store, while a block's "@tablet" runs to 782px. A root top / bottom margin — or padding, when the root paints no
+ * background — with a "@mobile" or "@tablet" value ADDS to that space and reads a phone step plus a computer step
+ * at 768–782px. Measured on one store (02-12-2026): a root padding-top 32px (24 in both states) first in a product
+ * page's bottom zone (32 / 24px) gave 48 / 56 / 64 / 64px at 390 / 768 / 1024 / 1440; with the space on the
+ * placement's box design instead, 48 / 64 / 64 / 64. Judged only where the content is a custom block
+ * (--target=custom_blocks or --placement). A WARNING.
+ */
+function paintsItsBox(m) {
+  const a = m.attrs ?? {};
+  if (m.name === "cover") return true;
+  return Boolean(a.backgroundColor || a.gradient || a.style?.color?.background || a.style?.color?.gradient
+    || a.style?.background?.backgroundImage);
+}
+
+function checkCustomBlockOuterSpace(markers, options = {}) {
+  if (!(options.target === "custom_blocks" || options.placement)) return [];
+  const root = markers.find((m) => m.kind !== "close");
+  if (!root || root.kind === "close") return [];
+  const found = [];
+  const painted = paintsItsBox(root);
+  for (const state of ["@mobile", "@tablet"]) {
+    const sp = root.attrs?.style?.[state]?.spacing;
+    if (!sp || typeof sp !== "object") continue;
+    for (const prop of painted ? ["margin"] : ["margin", "padding"]) {
+      for (const side of ["top", "bottom"]) {
+        const v = sp[prop]?.[side];
+        if (v == null || v === "") continue;
+        found.push(`"${state}" ${prop}-${side} "${v}"`);
+      }
+    }
+  }
+  if (!found.length) return [];
+  return [`wp:${root.name} at offset ${root.position} is this custom block's root and sets its outer space per device (${found.slice(0, 4).join(", ")}), which adds to the space its placement and the store already put around it. A CodBrand store switches its own spaces to phones below 768px, WordPress's "@tablet" runs to 782px: at 768–782px the sum is a phone step plus a computer step, off the steps (measured on one store, 02-12-2026: 56px between a product page's buy box and its bottom zone at 768, where 48 / 64 were meant). Carry the space on ONE side — the placement's box design (its padding, computer and phone) or the store's space settings — and remove it from the block: references/output-format.md → custom_blocks.`];
+}
+
 /** A row that draws its own divider: a top or bottom border and no other side. A full border is a card. */
 function drawsOnlyADivider(attrs) {
   const b = attrs?.style?.border;
@@ -1663,6 +1703,7 @@ export function validateMarkup(markup, options = {}) {
     for (const issue of checkDividerRowsGap(markers)) warnings.push(issue);
     for (const issue of checkGapBuildRule(markers, options.blockGapSupported === true)) warnings.push(issue);
     for (const issue of checkBoxRowGrid(markers, options)) warnings.push(issue);
+    for (const issue of checkCustomBlockOuterSpace(markers, options)) warnings.push(issue);
   }
   for (const issue of checkCoverPhoneCrop(markers)) warnings.push(issue);
   for (const issue of checkSpacingScale(markers)) warnings.push(issue);

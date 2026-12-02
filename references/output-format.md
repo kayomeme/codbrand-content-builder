@@ -78,8 +78,15 @@ published the site's own revision history is the durable copy.
   its own — never both, which shows as a box inside a box. **The same for its side gutter:** inside a host
   that already pads (a product page's info column, a box in the checkout), the block takes no side padding of
   its own. Measured on one store (01-11-2026): a custom block's own side padding, added to the host's 20px,
-  put its heading 16px further in than everything around it on phones. *(Corrected 16-10-2026: this said the merchant
-  places it "from the plugin's admin".)*
+  put its heading 16px further in than everything around it on phones. **And for the space above and below it:** the
+  placement carries it (its box design's padding, the store's space settings), never the block's root top / bottom
+  padding or margin as well. Two sides that add switch to phones at different widths — a CodBrand store's own spaces
+  below 768px, a block's `"@tablet"` up to 782px (`responsive.md` → "A different value on phones or tablets") — so at
+  768–782px the sum is a phone step plus a computer step, off the steps. Measured on one store (02-12-2026): a custom
+  block's root padding-top 32px (24 in both states), first in a product page's bottom zone (32 / 24px), read 48 / 56 /
+  64 / 64px at 390 / 768 / 1024 / 1440; with the space moved to the placement's box design (32, 24 on phones) and the
+  block's padding removed, 48 / 64 / 64 / 64. A painted root's padding is inside its own paint, not between it and
+  its neighbours. *(Corrected 16-10-2026: this said the merchant places it "from the plugin's admin".)*
 
 On any other destination, establish the equivalent before authoring. If you cannot, assume your
 content owns the whole page and has to say everything itself.
