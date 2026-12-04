@@ -313,6 +313,13 @@ from 960px.
 
 ## A cover photo on phones — the crop decides the file
 
+**First ask the store.** Read its api docs, `GET /docs/media_upload` → "A cover block's photo". When they say the store
+writes a cover photo's `sizes` from its drawn width, **keep the cover's `id` and the `wp-image-{id}` class** and pass
+`--cover-sizes=drawn` to (a): a phone then downloads a copy as wide as the photo it shows, and the bound below does not
+apply. Live on CodBrand's demos network (04-12-2026): a 620px hero with a 2400 × 1350 photo renders
+`sizes="max(100vw, 1102px)"`. The rest of this section is for the covers those docs leave to WordPress, and for a store
+whose docs do not say it.
+
 A cover fills its box with its photo, cropped (`object-fit: cover`). On a phone the box is the screen's width by the
 cover's height; when that crop is taller than the photo's own ratio, the photo is drawn **wider than the screen**:
 height × the file's width ÷ height (a 620px cover, a 3:2 photo: 930px). WordPress gives a cover that keeps its
@@ -350,8 +357,10 @@ What to do, in this order:
    phone. Name its weight in the hand-over.
 
 (a) warns on a cover with an attachment id whose phone height × ratio passes 683px — the file's ratio from a WordPress
-size in its url ("-1024x765."), else a 3:2 photo assumed (a file already that tall: the warning does not apply) — and
-on an aspect ratio in `"@mobile"` / `"@tablet"` on a cover with a min height.
+size in its url ("-1024x765."), else a 3:2 photo assumed (a file already that tall: the warning does not apply); with
+`--cover-sizes=drawn`, only on a cover the store leaves to WordPress (the featured image, a height from an aspect ratio,
+a min height in `em`). It also warns on an aspect ratio in `"@mobile"` / `"@tablet"` on a cover with a min height,
+with or without the flag.
 
 ## Phones only, or not on phones — WordPress's per-device visibility
 

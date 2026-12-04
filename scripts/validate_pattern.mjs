@@ -40,8 +40,8 @@
  *   - one gap per container: no child margin, zeroed top margin or spacer making a second gap inside a container that
  *     sets one, or, with --block-gap=supported, inside any layout container (warnings — the spacing laws' L7)
  *   - a cover photo on phones: a cover with an attachment id whose phone crop is taller than its file allows, so the
- *     file WordPress's srcset picks is enlarged; an "@mobile" / "@tablet" aspect ratio on a cover with a min height
- *     (warnings)
+ *     file WordPress's srcset picks is enlarged (with --cover-sizes=drawn, only the covers the store leaves to
+ *     WordPress); an "@mobile" / "@tablet" aspect ratio on a cover with a min height (warnings)
  *   - a row of 3+ boxes in an auto-fit grid in a narrow column — --placement=product, --target=products or inside a
  *     wp:column — which breaks with a box alone (warning)
  *   - a custom block's root whose top / bottom space changes per device, adding to the space its placement draws —
@@ -60,6 +60,9 @@
  *   … --placement=product|cart|checkout|thankyou|category|footer
  *                                                   for a custom block, the surface it is placed on: on a product
  *                                                   page a row of boxes sits in a narrow column
+ *   … --cover-sizes=drawn                           once the store's api docs say it writes a cover's sizes from its
+ *                                                   drawn width (media_upload): no soft-photo warning on the covers
+ *                                                   it sizes (references/responsive.md → "A cover photo on phones")
  *
  * The corpus mode exists to keep the examples honest: they are what the next agent learns from, so
  * an example that would not itself pass the gate teaches a defect. It is NOT a publish step —
@@ -915,9 +918,25 @@ function directChildren(markers, i) {
  * its one file goes to every screen — and is not judged.
  * Also: a cover's min height is the same on every device, and an aspect ratio in "@mobile" / "@tablet" does not
  * shorten it — the min height wins and the cover grows WIDER than the screen (measured: 827px on a 390px screen).
+ * --cover-sizes=drawn (options.coverSizesDrawn): the store writes a cover's sizes from its drawn width — its api docs
+ * say so (media_upload → "A cover block's photo"; CodBrand, live on the demos network 04-12-2026:
+ * sizes="max(100vw, 1102px)") — so a cover it sizes is not judged: an attachment id, no featured image, no aspect
+ * ratio, a min height in px / rem / vh / vw or none. The rest keep WordPress's sizes and are still judged.
  * WARNINGS.
  */
 const PHONE = { width: 390, height: 844 };
+const STORE_SIZED_UNITS = ["px", "rem", "vh", "vw"]; // the min height units the store carries into sizes (04-12-2026)
+
+/** Why a cover keeps WordPress's sizes on a store that writes them from the drawn width, or null when the store sizes it. */
+function coverLeftToWordPress(a) {
+  if (a.useFeaturedImage) return "a cover showing the featured image";
+  if (ratioValue(a.style?.dimensions?.aspectRatio)) return "a cover sized by an aspect ratio";
+  if (a.minHeight != null && a.minHeight !== "") {
+    const unit = String(a.minHeightUnit || "px").toLowerCase();
+    if (!STORE_SIZED_UNITS.includes(unit)) return `a min height in ${unit} (the store carries ${STORE_SIZED_UNITS.join(" / ")})`;
+  }
+  return null;
+}
 const SHARP_DRAWN_PX = 683; // 1024 ÷ 1.5: a 390px phone at 2× gets WordPress's 1024px size (measured 29-11-2026)
 const COVER_DEFAULT_MIN_HEIGHT = 430; // wp-includes/blocks/cover/style.css, WordPress 7.1.5
 const ASSUMED_RATIO = 1.5;
@@ -945,7 +964,7 @@ function coverPhoneHeight(a) {
   return { px: n * per, how: `min height ${n}${unit}` };
 }
 
-function checkCoverPhoneCrop(markers) {
+function checkCoverPhoneCrop(markers, options = {}) {
   const warns = [];
   for (const m of markers) {
     if (m.kind === "close" || m.name !== "cover") continue;
@@ -960,6 +979,8 @@ function checkCoverPhoneCrop(markers) {
     if (a.backgroundType && a.backgroundType !== "image") continue;
     if (a.hasParallax || a.isRepeated) continue;
     if (!(a.id || a.useFeaturedImage)) continue;
+    const leftToWordPress = coverLeftToWordPress(a);
+    if (options.coverSizesDrawn === true && !leftToWordPress) continue;
     const h = coverPhoneHeight(a);
     if (!h) continue;
     const sized = String(a.url || "").match(/-(\d+)x(\d+)(?:-[a-z0-9]+)?\.(?:jpe?g|png|webp|avif|gif)(?:\?|$)/i);
@@ -969,7 +990,12 @@ function checkCoverPhoneCrop(markers) {
     const H = Math.round(h.px);
     const fit = (SHARP_DRAWN_PX / h.px).toFixed(2);
     const fileText = sized ? `its file (${sized[1]} × ${sized[2]}, ${ratio.toFixed(2)}:1)` : "a 3:2 photo (the markup does not say the file's size)";
-    warns.push(`wp:cover at offset ${m.position}: on a 390px phone this cover is ${H}px tall (${h.how}), so ${fileText} is drawn ${Math.round(drawn)}px wide — ${(drawn / PHONE.width).toFixed(1)}× the screen — while WordPress's srcset picks the file for the screen's width (a 2× phone gets the 1024px size): soft (measured on WordPress 7.1.5: a 620px cover, a 4:3 photo, 1.23 file px per CSS px where 1.5 is sharp). Sharp needs the photo drawn no wider than ${SHARP_DRAWN_PX}px: a file no wider than ${fit}:1 for this height (a crop of the photo as tall as the phone's), or a cover no taller than ${Math.floor(SHARP_DRAWN_PX / ratio)}px on phones for this file — references/responsive.md → "A cover photo on phones".${sized ? "" : " If the file is already that tall, this does not apply."}`);
+    warns.push(`wp:cover at offset ${m.position}: on a 390px phone this cover is ${H}px tall (${h.how}), so ${fileText} is drawn ${Math.round(drawn)}px wide — ${(drawn / PHONE.width).toFixed(1)}× the screen — while WordPress's srcset picks the file for the screen's width (a 2× phone gets the 1024px size): soft (measured on WordPress 7.1.5: a 620px cover, a 4:3 photo, 1.23 file px per CSS px where 1.5 is sharp). Sharp needs the photo drawn no wider than ${SHARP_DRAWN_PX}px: a file no wider than ${fit}:1 for this height (a crop of the photo as tall as the phone's), or a cover no taller than ${Math.floor(SHARP_DRAWN_PX / ratio)}px on phones for this file — references/responsive.md → "A cover photo on phones".${sized ? "" : " If the file is already that tall, this does not apply."}${
+      options.coverSizesDrawn === true
+        ? ` --cover-sizes=drawn does not cover it: ${leftToWordPress} keeps WordPress's sizes.`
+        : leftToWordPress
+          ? ""
+          : ` A store whose api docs say it writes a cover's sizes from its drawn width (media_upload → "A cover block's photo") fixes this: keep the id and pass --cover-sizes=drawn.`}`);
   }
   return warns;
 }
@@ -1681,6 +1707,8 @@ function checkDetailsRowPadding(markers) {
  * checkH1ForTarget.
  * options.placement — for a custom block, the surface it is placed on (one of PLACEMENTS); on a product page a row of
  * boxes sits in a narrow column. Optional; see checkBoxRowGrid.
+ * options.coverSizesDrawn — true once the store's docs say it writes a cover's sizes from its drawn width; see
+ * checkCoverPhoneCrop.
  */
 export function validateMarkup(markup, options = {}) {
   const errors = [];
@@ -1705,7 +1733,7 @@ export function validateMarkup(markup, options = {}) {
     for (const issue of checkBoxRowGrid(markers, options)) warnings.push(issue);
     for (const issue of checkCustomBlockOuterSpace(markers, options)) warnings.push(issue);
   }
-  for (const issue of checkCoverPhoneCrop(markers)) warnings.push(issue);
+  for (const issue of checkCoverPhoneCrop(markers, options)) warnings.push(issue);
   for (const issue of checkSpacingScale(markers)) warnings.push(issue);
 
   for (const issue of checkHtmlCorruption(markup, false)) errors.push(issue);
@@ -1807,7 +1835,8 @@ async function designFindings(markup) {
 
 /**
  * `[markup file or examples dir] [--block-types=<file>] [--block-gap=supported] [--target=<where it lands>]
- * [--placement=<surface>]`, each also as `--option value`. An option's value is never taken for the markup file.
+ * [--placement=<surface>] [--cover-sizes=drawn]`, each also as `--option value`. An option's value is never taken for
+ * the markup file.
  */
 function parseArgs(argv) {
   let target = null;
@@ -1815,6 +1844,7 @@ function parseArgs(argv) {
   let blockGap = null;
   let landsOn = null;
   let placedOn = null;
+  let coverSizes = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--block-types") { typesFile = argv[++i] ?? ""; continue; }
@@ -1825,10 +1855,19 @@ function parseArgs(argv) {
     if (a.startsWith("--target=")) { landsOn = a.slice("--target=".length); continue; }
     if (a === "--placement") { placedOn = argv[++i] ?? ""; continue; }
     if (a.startsWith("--placement=")) { placedOn = a.slice("--placement=".length); continue; }
+    if (a === "--cover-sizes") { coverSizes = argv[++i] ?? ""; continue; }
+    if (a.startsWith("--cover-sizes=")) { coverSizes = a.slice("--cover-sizes=".length); continue; }
     if (a.startsWith("--")) continue;
     if (target === null) target = a;
   }
-  return { target, typesFile, blockGap, landsOn, placedOn };
+  return { target, typesFile, blockGap, landsOn, placedOn, coverSizes };
+}
+
+/** --cover-sizes takes one value, `drawn`, given once the store's docs say it writes a cover's sizes from its drawn width. */
+function readCoverSizes(value) {
+  if (value === null) return { coverSizesDrawn: false };
+  if (value === "drawn") return { coverSizesDrawn: true };
+  return { error: `--cover-sizes: "${value}" is not a value this validator knows. Pass --cover-sizes=drawn once the store's api docs say it writes a cover's sizes from its drawn width (media_upload → "A cover block's photo"; references/responsive.md → "A cover photo on phones"); until then leave it out.` };
 }
 
 /** --placement names the surface a custom block is placed on, as the placements door names it. Unknown → an error. */
@@ -1865,13 +1904,14 @@ function loadBlockTypes(file) {
 }
 
 async function main() {
-  const { target: arg, typesFile, blockGap, landsOn, placedOn } = parseArgs(process.argv.slice(2));
+  const { target: arg, typesFile, blockGap, landsOn, placedOn, coverSizes } = parseArgs(process.argv.slice(2));
   const types = loadBlockTypes(typesFile);
   const gap = readBlockGap(blockGap);
   const lands = readTarget(landsOn);
   const placed = readPlacement(placedOn);
-  const optionErrors = [types.error, gap.error, lands.error, placed.error].filter(Boolean);
-  const options = { blockTypes: types.blockTypes, blockGapSupported: gap.blockGapSupported, target: lands.target, placement: placed.placement };
+  const sizes = readCoverSizes(coverSizes);
+  const optionErrors = [types.error, gap.error, lands.error, placed.error, sizes.error].filter(Boolean);
+  const options = { blockTypes: types.blockTypes, blockGapSupported: gap.blockGapSupported, target: lands.target, placement: placed.placement, coverSizesDrawn: sizes.coverSizesDrawn };
 
   // SINGLE-FILE MODE — validate one markup file (what an agent just generated).
   if (arg && existsFile(path.resolve(process.cwd(), arg))) {
