@@ -378,7 +378,21 @@ Note: when custom color is set, the inline `style` includes BOTH `background-col
 - `{"columns":3,"linkTo":"none","sizeSlug":"medium","imageCrop":true}`.
 
 ### `core/table`
-- `{"hasFixedLayout":true}`. Use only for tabular data, not layout.
+Tabular data only (nutrition, sizes, specifications), never layout. **Never a `<table>` in a `wp:html`:** it has no
+settings and no `wp-block-table` class, so none of WordPress's table CSS reaches it — measured in a product
+description (08-12-2026): its two columns 0px apart, its headers centred. (a) refuses it. Markup: `snippets.md` #15.
+
+| Want | Setting |
+|---|---|
+| a header row | `head` cells with `"tag":"th"` |
+| a column left / centre / right | each cell's `"align"` → `class="has-text-align-left" data-align="left"` (the editor's "Align column") |
+| space above or around | the block's `style.spacing.margin` / `padding`, written on the `<figure>` |
+| no lines | WordPress draws 1px cell borders and a 3px line under the header; the block's border width `"0px"` removes them all |
+| **space between columns** | **no setting.** WordPress pads every cell 0.5em a side: 16px between two columns' texts at 16px text (dev1, a page and a product description, every width). Another gap is forced CSS (`SKILL.md` step 6) on a class set as the block's `className` — `.cb-nutrition td, .cb-nutrition th { padding-left: 12px; padding-right: 12px; }` gave 24px; WordPress prints its table CSS early in `<head>`, so the same specificity wins |
+
+`head`, `body` and `foot` are read from the HTML — never write them in the comment JSON. **A `className` goes on the
+`<figure>` too** (`<figure class="wp-block-table cb-nutrition" style="margin-top:8px">`): left only in the JSON, both
+validators pass and WordPress drops it — the class never renders (measured 08-12-2026).
 
 ### `core/details` (WP 6.5+)
 Collapsible content. Use for FAQs.

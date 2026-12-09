@@ -95,7 +95,7 @@ Walk this for **every section** of the design. Skipping this is how patterns end
 | **Icon style** | Colorful brand vs monochrome vs filled? | Monochrome line icon: a bare `<svg>` coloured by its group's text colour (`SKILL.md` → "Icons"); colourful brand icon: an uploaded file in `wp:image` |
 | **Image position in card** | Background, side, top, bottom? | `wp:cover` for background; `wp:image` inline for top/bottom; `wp:media-text` or `wp:columns` for side-by-side |
 | **Content position over image** | Top/middle/bottom × left/center/right? | `wp:cover` with `contentPosition:"<v> <h>"` |
-| **Min-heights for matched columns** | All columns same height in design? | Explicit `style.dimensions.minHeight` or `wp:cover` `minHeight` |
+| **Matched heights** | Cards or columns the same height in the design? | Cards: one `wp:group` grid, the cards directly in it — it stretches each to its row; never a `minHeight`, never nested `wp:columns` (`responsive.md` → "Equal-height cards"). A cover's own height: `wp:cover` `minHeight` |
 
 ## Non-native UI primitives — draw them with core blocks, do NOT drop
 
@@ -192,7 +192,19 @@ Rule of thumb: if the URL contains a hostname you or the client control, it does
 - **`Description` header is a screen-reader field** — it's read aloud when browsing the inserter. Write it as a factual description of the pattern's content and structure, not marketing copy.
 - **Icon-only links/controls need an accessible name.** An `<a href="#">🛒</a>` announces as "cart emoji" at best, nothing at worst. Prefer icon + visible text label. If the design is strictly icon-only, note the limitation in the Description so the user adds labels when wiring real URLs (native paragraph links can't carry `aria-label` reliably through RichText).
 - **Emoji as icons**: acceptable as placeholders, but flag them in the Description ("replace emoji icon placeholders with real icons") — screen readers read emoji names aloud, which is noisy in navigation.
-- **`alt` text**: meaningful for content images (product photos: use the product name), empty `alt=""` for purely decorative images (background covers, ornaments). Never omit the attribute entirely.
+- **`alt` text — in the page's language, saying what the image shows** (WCAG 1.1.1): a product photo names the
+  product and what the photo shows of it ("Lime Pop pouch with loose green gummies"). Empty `alt=""` only for pure
+  decoration — an ornament, a pattern, an icon beside a label that says the same; a hero or cover photo that shows the
+  product or the store's world is content. Write it in the page's own language, not in the source's or yours: a screen
+  reader reads an alt with the page's voice (WCAG 3.1.2), so English on an Arabic page is read as Arabic. **Never omit
+  the attribute:** an `<img>` with no `alt` passes WordPress's own check and is served without one, and screen readers
+  then read the file name (measured on dev1, 08-12-2026). (a) fails a missing alt and warns on empty ones and on an
+  alt in another script than the page's text. The alt goes with the upload too, where the store takes one.
+- **No text inside an image** (WCAG 1.4.5): offers, prices, headlines and labels are blocks — over a cover's photo,
+  beside an image — never pixels in the photo. Text in a picture is blurry on a phone, unread by a screen reader, and
+  the merchant can neither change nor translate it. A source banner with its words in the picture → a text-free photo
+  with the words rebuilt as blocks over it; only the flattened file available → build the words anyway and name the
+  missing clean photo in the hand-over. The logo is the only exception. No check can see this — look at every image.
 - **Heading hierarchy**: one visual section = descending heading levels without gaps (h2 → h3, not h2 → h5).
 - **Tap targets need 24px of height — WCAG 2.2 AA (2.5.8).** A bare `<li><a>` from a theme's nav, a
   `<summary>`, or a footer link renders at the line-box height and nothing else: measured live at
@@ -525,6 +537,7 @@ flagged — those own their own inset and are each checked in their own right.
 | Pullquote with citation | `wp:pullquote` |
 | `<ul>` / `<ol>` | `wp:list` (`ordered:true` for `<ol>`) with `wp:list-item` children |
 | `<details>` / accordion | `wp:details` (WP 6.5+) |
+| `<table>` of data (nutrition, sizes, specs) | `wp:table` — never in a `wp:html` (`block-supports.md` → `core/table`, `snippets.md` #15) |
 
 ## Media mapping
 
@@ -582,8 +595,9 @@ Are children small inline items (icons, buttons, badges)?
   → wp:group { layout.type:"flex" }
 
 Are children a uniform grid (cards) of 2-6 items?
-  → wp:columns (most common — best authoring UX)
-  → OR wp:group { layout.type:"grid", columnCount:N } if the design needs strict equal sizing
+  → wp:group { layout.type:"grid", columnCount:N } + "@tablet"/"@mobile" counts that divide N
+    (4 → 2 × 2): every card takes its row's height (responsive.md → "Equal-height cards")
+  → wp:columns only when the cards need not share a height — never nested for a 2 × 2
 
 Otherwise (single column of stacked content)
   → wp:group { layout.type:"constrained" }

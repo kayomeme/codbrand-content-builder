@@ -23,8 +23,10 @@
  *     <span> ahead of its background media, a wp:cover <img> alt that the JSON "alt" does not match
  *   - no HTML outside any block (WordPress silently makes it a Classic block)
  *   - nothing hand-styled inside a wp:html (a Custom HTML block has no settings, so the merchant can
- *     change nothing in it from the block editor), and an icon svg there sized in em and coloured with
- *     currentColor (warnings)
+ *     change nothing in it from the block editor), no <table> there (wp:table instead), and an icon svg there
+ *     sized in em and coloured with currentColor (warnings)
+ *   - every <img> has an alt attribute; empty alts and an alt in another script than the page's text (warnings)
+ *   - no min height in % on a block inside nested wp:columns — the pairs never share a height (warning)
  *   - no <style> and no <script> element anywhere in the content
  *   - rows that draw their own divider sit in a container whose Block spacing is set on purpose (warning)
  *   - every attribute has the type the destination declares, given its block types (--block-types); without
@@ -535,6 +537,12 @@ function checkHtmlBlockContent(text) {
     }
     if (styled.length) {
       errs.push(`${where}: ${styled.length} hand-written style="" (${styled.slice(0, 4).join("; ")}${styled.length > 4 ? "; …" : ""}) — a Custom HTML block has no settings, so the merchant cannot change any of this in the block editor. Build the look with core blocks and their settings around it: an icon is a bare <svg> in an Icon group (SKILL.md → "Icons", snippets.md #5), text is a paragraph, rows and dividers are groups (snippets.md #13). If no block setting can express it, hand the CSS over with its level instead (SKILL.md step 6) and hook it with the block's className.`);
+    }
+
+    // G368 (demo5, 04-12-2026): a nutrition table as a <table> in a wp:html. Measured in a product description on dev1
+    // (08-12-2026): columns 0px apart, headers centred — no wp-block-table class, so none of WordPress's table CSS.
+    if (/<table\b/i.test(seg.inner)) {
+      errs.push(`${where}: a <table> in a Custom HTML block — it has no settings and no wp-block-table class, so none of WordPress's table CSS reaches it (measured: its columns 0px apart, its headers centred) and the merchant can change nothing. Use wp:table: a header row of "th" cells, each column's alignment, the margin above — references/block-supports.md → core/table, snippets.md #15.`);
     }
 
     for (const open of seg.inner.matchAll(/<svg\b[^>]*>/gi)) {
@@ -1209,6 +1217,104 @@ function checkEmptyColumns(markers) {
 }
 
 /**
+ * Cards in nested columns cannot share a height (G369, demo5, 04-12-2026). A wp:columns of 2 whose columns each hold a
+ * wp:columns of 2 (4 → 2 × 2) gives each inner pair its own height; a card's min height in % fills only its own pair,
+ * and wp:columns has no min height setting to stretch the pairs. Measured on dev1 (WordPress 7.1.5, 08-12-2026): cards
+ * 314.59 / 314.59 / 353.11 / 353.11px in one row at 1024; one grid with a tablet and phone column count gave 353.11 × 4.
+ * WARNING (references/responsive.md → "Equal-height cards").
+ */
+function checkNestedColumnsMinHeight(markers) {
+  const byOuter = new Map(); // outermost wp:columns → the blocks inside it with a min height in %
+  const stack = [];
+  for (const m of markers) {
+    if (m.kind === "close") { stack.pop(); continue; }
+    const mh = m.attrs?.style?.dimensions?.minHeight;
+    const columns = stack.filter((s) => s.name === "columns");
+    if (columns.length >= 2 && typeof mh === "string" && /%\s*$/.test(mh)) {
+      const outer = columns[0];
+      if (!byOuter.has(outer)) byOuter.set(outer, []);
+      byOuter.get(outer).push(`wp:${m.name} at offset ${m.position} ("${mh}")`);
+    }
+    if (m.kind === "open") stack.push(m);
+  }
+  return [...byOuter].map(([outer, found]) => `wp:columns at offset ${outer.position}: ${found.length} block${found.length > 1 ? "s" : ""} with a min height in % inside nested wp:columns (${found.slice(0, 2).join("; ")}${found.length > 2 ? "; …" : ""}) — each inner wp:columns sizes itself, so the % fills only its own pair: cards in different pairs get different heights in one row (measured 314.59 / 353.11px at 1024). Put the cards directly in ONE wp:group grid, a column count with "@tablet" / "@mobile" counts that divide it (4 → 2 × 2), and no min height: references/responsive.md → "Equal-height cards".`);
+}
+
+/**
+ * Images and their alt text (handoff cdiu, 08-12-2026: the demos' image rules; WCAG 1.1.1, 3.1.2).
+ *   - An <img> with no alt attribute is an ERROR. WordPress's own block check treats a missing alt like an empty one
+ *     and passes it; the api stores it as written and the page serves it without alt (dev1, page 4039, 08-12-2026) —
+ *     screen readers then read the file name. A wp:html <img> is never checked by WordPress at all.
+ *   - Empty alts are one WARNING per file: pure decoration may be empty, a photo that shows something may not, and
+ *     only the author can tell (W3C's decorative-images tutorial) — so the agent is asked to judge each.
+ *   - An alt in another script than the page's text is a WARNING: a screen reader reads it with the page's voice.
+ *     Only the script is seen (Arabic, Latin, Cyrillic…), never the language within one script.
+ */
+const ALT_SCRIPTS = ["Arabic", "Latin", "Cyrillic", "Hebrew", "Greek", "Han", "Hiragana", "Katakana", "Hangul", "Thai", "Devanagari"];
+const SCRIPT_RE = Object.fromEntries(ALT_SCRIPTS.map((s) => [s, new RegExp(`\\p{Script=${s}}`, "gu")]));
+function scriptCounts(text) {
+  const out = {};
+  for (const s of ALT_SCRIPTS) out[s] = (String(text).match(SCRIPT_RE[s]) || []).length;
+  return out;
+}
+function dominantScript(text, minLetters) {
+  const c = scriptCounts(text);
+  const total = Object.values(c).reduce((a, b) => a + b, 0);
+  if (total < minLetters) return null;
+  const [name, n] = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+  return n / total >= 0.6 ? name : null;
+}
+
+function checkImageAlt(text, markers, balanced) {
+  const errs = [];
+  const warns = [];
+  const pairs = balanced ? pairBlocks(markers) : [];
+  const blockAt = (offset) => {
+    let best = null;
+    for (const p of pairs) {
+      if (!p.close || p.open.position > offset || p.close.position < offset) continue;
+      if (!best || p.open.position > best.open.position) best = p;
+    }
+    return best ? `wp:${best.open.name}` : "outside any block";
+  };
+  const missing = [];
+  const empty = {};
+  const alts = [];
+  for (const m of text.matchAll(/<img\b[^>]*>/gi)) {
+    const tag = m[0];
+    const alt = tag.match(/\salt\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const where = blockAt(m.index);
+    if (!alt && !/\salt(\s|\/?>|$)/i.test(tag)) {
+      missing.push(`${where} at offset ${m.index}`);
+      continue;
+    }
+    const value = decodeHtmlAttr(alt ? (alt[1] ?? alt[2] ?? "") : "").trim();
+    if (!value) empty[where] = (empty[where] || 0) + 1;
+    else alts.push({ where, offset: m.index, value });
+  }
+  if (missing.length) {
+    errs.push(`${missing.length} <img> with no alt attribute (${missing.slice(0, 3).join("; ")}${missing.length > 3 ? "; …" : ""}) — WordPress's own check passes it and the page serves it with no alt, so a screen reader reads the file name (WCAG 1.1.1). Write alt="what it shows, in the page's language", or alt="" for pure decoration — on a wp:cover in its JSON "alt" too: references/conversion-rules.md → "Accessibility rules".`);
+  }
+  const emptyCount = Object.values(empty).reduce((a, b) => a + b, 0);
+  if (emptyCount) {
+    const list = Object.entries(empty).map(([w, n]) => `${w} ×${n}`).join(", ");
+    warns.push(`${emptyCount} image${emptyCount > 1 ? "s" : ""} with an empty alt (${list}) — empty is only for pure decoration (an ornament, an icon beside a label that says the same). A photo that shows the product or the store's world says what it shows, in the page's language (WCAG 1.1.1): references/conversion-rules.md → "Accessibility rules".`);
+  }
+  const pageText = text.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ");
+  const pageScript = dominantScript(pageText, 40);
+  if (pageScript) {
+    const off = alts.filter((a) => {
+      const c = scriptCounts(a.value);
+      return c[pageScript] === 0 && Object.values(c).some((n) => n > 0);
+    });
+    if (off.length) {
+      warns.push(`${off.length} alt text${off.length > 1 ? "s" : ""} in another script than the page's ${pageScript} text (${off.slice(0, 3).map((a) => `${a.where} at offset ${a.offset}: "${a.value.slice(0, 40)}"`).join("; ")}${off.length > 3 ? "; …" : ""}) — a screen reader reads an alt with the page's voice (WCAG 3.1.2). Write it in the page's language: references/conversion-rules.md → "Accessibility rules".`);
+    }
+  }
+  return { errs, warns };
+}
+
+/**
  * Fixed px horizontal padding used to control text MEASURE.
  *
  * padding is a FIXED length: it does not shrink. Capping line length with it works at the width you
@@ -1732,7 +1838,11 @@ export function validateMarkup(markup, options = {}) {
     for (const issue of checkGapBuildRule(markers, options.blockGapSupported === true)) warnings.push(issue);
     for (const issue of checkBoxRowGrid(markers, options)) warnings.push(issue);
     for (const issue of checkCustomBlockOuterSpace(markers, options)) warnings.push(issue);
+    for (const issue of checkNestedColumnsMinHeight(markers)) warnings.push(issue);
   }
+  const imgs = checkImageAlt(markup, markers, balance.ok);
+  for (const issue of imgs.errs) errors.push(issue);
+  for (const issue of imgs.warns) warnings.push(issue);
   for (const issue of checkCoverPhoneCrop(markers, options)) warnings.push(issue);
   for (const issue of checkSpacingScale(markers)) warnings.push(issue);
 

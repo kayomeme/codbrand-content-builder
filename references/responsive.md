@@ -197,6 +197,28 @@ Measured on a live storefront, two different rows, **no tuned constants in eithe
 Bottom-edge spread **0** at every desktop width, no horizontal overflow, and it self-stacks on mobile
 with no constraint left behind.
 
+**Cards that go 4 → 2 × 2 on tablets and phones (never 3 + 1):** a fixed count, and a count for tablets and phones that
+divides it ("A row of boxes in a narrow column" below) — an auto-fit `minimumColumnWidth` passes through 3 + 1 on the
+way down. The cards go in directly, with no `minHeight`:
+
+```html
+<!-- wp:group {"metadata":{"name":"Cards"},"style":{"spacing":{"blockGap":"24px"},"@tablet":{"layout":{"columnCount":2}},"@mobile":{"layout":{"columnCount":2}}},"layout":{"type":"grid","columnCount":4}} -->
+<div class="wp-block-group"><!-- the four card wp:group blocks --></div>
+<!-- /wp:group -->
+```
+
+⛔ **Never nested columns for it** — a `wp:columns` of 2 whose columns each hold a `wp:columns` of 2
+(`isStackedOnMobile:false`): each inner pair sizes itself, and a card's `minHeight:100%` fills only its own pair.
+`wp:columns` has no min height setting, so the pairs cannot be stretched to each other. Measured on dev1 (WordPress
+7.1.5, 08-12-2026), the same four cards, one text longer — card heights:
+
+| | 390 | 768 | 1024 | 1440 |
+|---|---|---|---|---|
+| nested columns, cards `minHeight:100%` | 2 × 2 | 2 × 2 | **314.59, 314.59, 353.11, 353.11** | **391.35, 391.35, 429.87, 429.87** |
+| the grid above | 2 × 2 | 2 × 2 | 353.11 × 4 | 429.87 × 4 |
+
+(The two rows of a 2 × 2 keep their own heights in both.) (a) warns on a `minHeight` in % inside nested columns.
+
 **Two things to know before you use it:**
 
 1. ⚠️ **The `blockGap` in that snippet is theme-gated — the GAP may not render.** WordPress emits
@@ -341,6 +363,13 @@ tall with its attachment id, file picked → file px per CSS px:
 Also measured there: a cover with **no min height is 430px tall** (WordPress's cover CSS), and a cover's min height is
 the same on every device — **an aspect ratio in `"@mobile"` does not shorten it**: the min height wins and the cover
 grows wider than the screen (827px on a 390px screen, the page scrolling sideways).
+
+**Keep the subject where every crop keeps it.** A cover cuts a wide photo's sides on a phone and a tall photo's top and
+bottom on a computer. Pick a photo whose subject sits in its middle; when it does not, set the cover's focal point on
+the subject — `"focalPoint":{"x":0.3,"y":0.6}` in the JSON, and on the `<img>` `style="object-position:30% 60%"` and
+`data-object-position="30% 60%"` after `data-object-fit="cover"` (WordPress's `save()`; live on dev1, 08-12-2026: the
+computed `object-position` is `30% 60%`). Then look at it cropped at 390 and at 1440. When no single point survives
+both crops, crop the file itself (item 2 below).
 
 What to do, in this order:
 

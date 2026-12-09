@@ -467,6 +467,20 @@ Measured on one store (01-11-2026), four cards: at 390px cards of 270px in a row
 second showing 81px; at 600px cards of 421px; from 768px a plain four-column row. The markup passes (a) and
 WordPress's check, on the store's page and locally.
 
+## 15. Data table (nutrition, sizes, specifications)
+
+```html
+<!-- wp:table {"style":{"spacing":{"margin":{"top":"8px"}}}} -->
+<figure style="margin-top:8px" class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th class="has-text-align-left" data-align="left">Nutrition</th><th class="has-text-align-left" data-align="left">Per 100 g</th></tr></thead><tbody><tr><td class="has-text-align-left" data-align="left">Energy</td><td class="has-text-align-left" data-align="left">1,380 kJ / 330 kcal</td></tr><tr><td class="has-text-align-left" data-align="left">Fat</td><td class="has-text-align-left" data-align="left">0.2 g</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+```
+
+Slots: cell texts, a row per `<tr>`, the margin (JSON and `style` together), each cell's alignment (`data-align` and
+the `has-text-align-*` class together; drop both for the browser's default). Emitted by WordPress's own `save()`
+(`scripts/emit_block.cjs`) and passes both validators. Measured on dev1 (WordPress 7.1.5, 08-12-2026) in a page and
+a product description: 8px above, headers left, **16px between the columns** (WordPress's 0.5em cell padding — no
+setting changes it), 1px lines (border width `"0px"` removes them). A wider gap: `block-supports.md` → `core/table`.
+
 ## ⚠️ blockGap renders ONLY if the destination theme opts in — DETECT it, never assume
 
 **The rule is one gap per container, set on the parent — never children's margins on top of it** (the spacing laws,
@@ -577,7 +591,7 @@ ground-truth validator. They are the ones that have actually cost a debugging cy
 | **`mediaWidth` must match the inline percentage** | The JSON value and the `grid-template-columns` percentage are two copies of one number. |
 | **Stacking breakpoints differ per block** | `wp:media-text` with `isStackedOnMobile` stacks at **`max-width: 600px`**; `wp:columns` stacks at **`max-width: 781px`**. Do not assume one figure covers both. |
 | **A lone `wp:column` is legal** | A single `wp:column` inside `wp:columns` keeps its own `width` and needs no sibling. Never add an empty partner column to hold a measure — it costs a row-gap when the columns stack (the validator warns). |
-| **`isStackedOnMobile:false`** | On two 2-column rows this yields a 2×2 grid at every width, with no media query. |
+| **`isStackedOnMobile:false`** | On two 2-column rows this yields a 2×2 grid at every width, with no media query. **Never for cards that must share a height:** nested in a 2-column `wp:columns` (4 → 2 × 2), each inner pair sizes itself and a card's `minHeight:100%` fills only its own pair — 314.59 / 353.11px in one row at 1024 (dev1, 08-12-2026). Use one grid (`responsive.md` → "Equal-height cards"). |
 | **What ground truth does NOT check** | It normalises **class order** AND **inline-style property order** — `alignfull cod-brand` vs `cod-brand alignfull`, and `padding…;grid-template-columns…` vs the reverse, all pass. So a PASS is not evidence your ordering matches WordPress's. It DOES enforce which classes and which properties are present, and their values. *(An earlier version of this table said writing `grid-template-columns` first "fails ground truth" — tested, it does not.)* |
 | **`anchor` requires a matching `id`** | `{"anchor":"pricing"}` must emit `id="pricing"` in the HTML, or ground truth fails. **Class ORDER is NOT enforced** — `alignfull cod-brand` and `cod-brand alignfull` both validate, with or without an anchor, and `id` before `class` also validates. The ordering convention is house style, not a serialization constraint. |
 
