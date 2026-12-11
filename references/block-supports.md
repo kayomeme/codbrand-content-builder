@@ -243,6 +243,14 @@ When you write a styled block, walk the JSON keys directly:
 - `rel:"noreferrer noopener"` → `rel="noreferrer noopener"` on the link
 - (no `fontStyle` in JSON → no `font-style` in CSS; no `linkTarget` in JSON → no `target` in HTML)
 
+### A class goes in BOTH places
+
+A `"className"` is written in the JSON **and** on the block's first element, where WordPress's save puts it:
+`<!-- wp:table {"className":"cb-nutrition"} -->` → `<figure class="wp-block-table cb-nutrition">`. Left only in the
+JSON, the block passes WordPress's check and the store's check page, and WordPress drops the class, so CSS hooked on
+it matches nothing (measured 08-12-2026; on the pinned packages every core block that saves HTML puts it on its first
+element). (a) refuses it.
+
 ### ⚠️ Six sequences MUST be `\uXXXX`-escaped inside block-comment JSON
 
 WordPress escapes these when it serializes block attributes, because a raw `-->` would terminate the
@@ -391,8 +399,8 @@ description (08-12-2026): its two columns 0px apart, its headers centred. (a) re
 | **space between columns** | **no setting.** WordPress pads every cell 0.5em a side: 16px between two columns' texts at 16px text (dev1, a page and a product description, every width). Another gap is forced CSS (`SKILL.md` step 6) on a class set as the block's `className` — `.cb-nutrition td, .cb-nutrition th { padding-left: 12px; padding-right: 12px; }` gave 24px; WordPress prints its table CSS early in `<head>`, so the same specificity wins |
 
 `head`, `body` and `foot` are read from the HTML — never write them in the comment JSON. **A `className` goes on the
-`<figure>` too** (`<figure class="wp-block-table cb-nutrition" style="margin-top:8px">`): left only in the JSON, both
-validators pass and WordPress drops it — the class never renders (measured 08-12-2026).
+`<figure>` too** (`<figure class="wp-block-table cb-nutrition" style="margin-top:8px">`): left only in the JSON,
+WordPress drops it — "A class goes in BOTH places" above.
 
 ### `core/details` (WP 6.5+)
 Collapsible content. Use for FAQs.

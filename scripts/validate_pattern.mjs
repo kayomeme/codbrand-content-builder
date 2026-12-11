@@ -12,6 +12,7 @@
  *   - Every <!-- wp:X --> has a matching <!-- /wp:X --> (self-closing /--> ok)
  *   - Block-comment attribute JSON parses as valid JSON
  *   - The outermost (root) block carries the `cod-brand` namespace className
+ *   - every class in a core block's JSON "className" is also on its first element (WordPress drops it otherwise)
  *   - wp:button blocks have "url" in JSON and href= in their HTML segment, and a button with an
  *     explicit style.typography.fontSize also carries has-custom-font-size
  *   - wp:separator <hr> carries has-alpha-channel-opacity
@@ -26,6 +27,8 @@
  *     change nothing in it from the block editor), no <table> there (wp:table instead), and an icon svg there
  *     sized in em and coloured with currentColor (warnings)
  *   - every <img> has an alt attribute; empty alts and an alt in another script than the page's text (warnings)
+ *   - a card with one destination (its button) links its image and its title there too; a linked image has an alt;
+ *     a heading that is a link sets its link colour (warning)
  *   - no min height in % on a block inside nested wp:columns — the pairs never share a height (warning)
  *   - no <style> and no <script> element anywhere in the content
  *   - rows that draw their own divider sit in a container whose Block spacing is set on purpose (warning)
@@ -1315,6 +1318,139 @@ function checkImageAlt(text, markers, balanced) {
 }
 
 /**
+ * A class in a block's JSON "className" that its HTML does not carry is DROPPED — silently.
+ *
+ * WordPress keeps a custom class only when the saved HTML holds it: the JSON-only class makes the block fail its first
+ * check, and the built-in fix (@wordpress/blocks fixCustomClassname) rebuilds "className" from the classes on the
+ * block's FIRST element, then passes it. So both WordPress's check and the store's check page say "valid", the class
+ * never reaches the page, and the editor removes it from the JSON on the next save. Found 08-12-2026: a wp:table with
+ * "className":"cb-nutrition" in the JSON only — the store's custom CSS for that class matched nothing.
+ *
+ * Measured 09-12-2026 on the pinned @wordpress/block-library (registerCoreBlocks, 107 types): each of the 35 core
+ * blocks that saves HTML puts the custom class on its first element, drops a JSON-only one, and keeps it when the HTML
+ * carries it. Judged: core blocks (no namespace) with saved HTML. Not judged: the 7 that take no custom class at all
+ * (below), dynamic blocks (no saved HTML) and plugin blocks, whose save we do not know. The root's "cod-brand" is
+ * checkCodBrand's.
+ */
+const NO_CUSTOM_CLASS = new Set(["html", "missing", "more", "nextpage", "block", "shortcode", "freeform"]);
+const FIRST_TAG = /^<([a-zA-Z][\w:-]*)((?:\s+[^\s=>"'/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*)\s*\/?>/;
+function checkClassNameOnRoot(text, markers) {
+  const issues = [];
+  const rootMarker = markers.find((m) => m.kind === "open" || m.kind === "self");
+  for (const { open, close } of pairBlocks(markers)) {
+    if (!close || open.name.includes("/") || NO_CUSTOM_CLASS.has(open.name)) continue;
+    const className = open.attrs && typeof open.attrs.className === "string" ? open.attrs.className : "";
+    let wanted = className.split(/\s+/).filter(Boolean);
+    if (open === rootMarker) wanted = wanted.filter((c) => c !== "cod-brand");
+    if (!wanted.length) continue;
+    const after = text.slice(text.indexOf("-->", open.position) + 3, close.position).replace(/^\s+/, "");
+    if (!after || after.startsWith("<!--")) continue; // no element of its own before its inner blocks
+    const tag = after.match(FIRST_TAG);
+    if (!tag) continue;
+    const cls = tag[2].match(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/);
+    const have = new Set((cls ? (cls[1] ?? cls[2]) : "").split(/\s+/).filter(Boolean));
+    const missing = wanted.filter((c) => !have.has(c));
+    if (missing.length) {
+      issues.push(`wp:${open.name} at offset ${open.position}: "className" holds ${missing.map((c) => `"${c}"`).join(", ")} but its first element <${tag[1]}${cls ? ` class="${cls[1] ?? cls[2]}"` : ""}> does not — WordPress keeps a class only when the HTML carries it, so it drops ${missing.length > 1 ? "them" : "it"} without a word (both checks pass) and the page never has ${missing.length > 1 ? "them" : "it"}. Add ${missing.length > 1 ? "them" : "it"} to that element's class list too (references/block-supports.md → "A class goes in BOTH places").`);
+    }
+  }
+  return issues;
+}
+
+/**
+ * A card with ONE destination links its photo and its title there too (found on a store's Home, 09-12-2026).
+ *
+ * A store's Home taste cards and its media + text feature had a photo, a heading and one button, with only the button
+ * linked: a visitor taps the photo or the title, the natural target, and nothing happens. Both checks pass it.
+ * A "card" is found from each wp:button with a url: the smallest wp:group / wp:column / wp:columns / wp:media-text
+ * around it that holds an image (a wp:image, or a wp:media-text's media) and a heading. It is judged only when it
+ * looks like one: at most 2 headings and 2 images, a heading other than an h1 (a page title is never a card's), and
+ * every link in it going to the SAME page — not an in-page "#…" jump, not tel: / mailto:. A button inside a wp:cover
+ * is the cover's (a cover cannot link). Two destinations: nothing is asked (the rule links neither).
+ *   - ERROR: such a card's image or heading not linked to its destination.
+ *   - ERROR: a linked image with an empty alt — an image alone in a link with no text is a link with no name (WCAG
+ *     F89; 2.4.4, 4.1.2). Anywhere, not only in cards.
+ *   - WARNING: a heading whose text is a link with no link colour — it takes the theme's link colour (dev1,
+ *     09-12-2026: the browser's blue, rgb(0,0,238)); "inherit" keeps the heading's own colour on any theme.
+ * Measured on dev1 (WordPress 7.1.5, page 4066) at 390 / 768 / 1024 / 1440: the photo's and the title's centres open the
+ * button's page; 3 tab stops per card (WCAG lists merging them as advisory, H2 — never a failure).
+ */
+const CARD_UNITS = new Set(["group", "column", "columns", "media-text"]);
+function blockTree(markers) {
+  const roots = [];
+  const stack = [];
+  for (const m of markers) {
+    if (m.kind === "close") { const n = stack.pop(); if (n) n.close = m; continue; }
+    const node = { m, name: m.name, attrs: m.attrs || {}, children: [], parent: stack[stack.length - 1] || null, close: null };
+    (node.parent ? node.parent.children : roots).push(node);
+    if (m.kind === "open") stack.push(node);
+  }
+  return roots;
+}
+const treeNodes = (list) => list.flatMap((n) => [n, ...treeNodes(n.children)]);
+const normDest = (h) => {
+  const v = decodeHtmlAttr(String(h)).trim();
+  return v.length > 1 ? v.replace(/\/+$/, "") || "/" : v;
+};
+const pageDest = (h) => h && !h.startsWith("#") && !/^(tel|mailto|sms|javascript|whatsapp):/i.test(h);
+function checkCardLinks(text, markers) {
+  const errs = [];
+  const warns = [];
+  const nodes = treeNodes(blockTree(markers));
+  const html = (n) => text.slice(n.m.position, n.close ? n.close.position : text.indexOf("-->", n.m.position) + 3);
+  // A node's OWN html: without its inner blocks (a media-text's media, a heading's text, an image's figure).
+  const ownHtml = (n) => n.children.reduce((s, c) => s.replace(html(c), ""), html(n));
+  const mediaLink = (n) => {
+    const own = ownHtml(n);
+    const a = (n.name === "media-text" ? own.match(/wp-block-media-text__media[^>]*>\s*<a\b[^>]*\shref="([^"]*)"/) : own.match(/<a\b[^>]*\shref="([^"]*)"[^>]*>\s*<img\b/));
+    return a ? normDest(a[1]) : null;
+  };
+  const isMedia = (n) => n.name === "image" || (n.name === "media-text" && n.m.kind === "open" && /<img\b/.test(ownHtml(n)));
+  const seen = new Set();
+  for (const btn of nodes.filter((n) => n.name === "button" && typeof n.attrs.url === "string")) {
+    let unit = null;
+    for (let p = btn.parent; p; p = p.parent) {
+      if (p.name === "cover") break;
+      if (!CARD_UNITS.has(p.name)) continue;
+      const inside = [p, ...treeNodes(p.children)];
+      if (inside.some(isMedia) && inside.some((n) => n.name === "heading")) { unit = { p, inside }; break; }
+    }
+    if (!unit || seen.has(unit.p)) continue;
+    seen.add(unit.p);
+    const { p, inside } = unit;
+    const media = inside.filter(isMedia);
+    const headings = inside.filter((n) => n.name === "heading");
+    const titles = headings.filter((n) => (n.attrs.level ?? 2) !== 1);
+    if (media.length > 2 || headings.length > 2 || !titles.length) continue;
+    const dests = new Set(inside.filter((n) => n.name === "button" && typeof n.attrs.url === "string").map((n) => normDest(n.attrs.url)));
+    for (const a of html(p).matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) dests.add(normDest(a[1]));
+    if (dests.size !== 1) continue;
+    const [dest] = dests;
+    if (!pageDest(dest)) continue;
+    const missing = [];
+    const unlinkedMedia = media.filter((n) => mediaLink(n) !== dest);
+    if (unlinkedMedia.length) missing.push(`its ${unlinkedMedia.map((n) => `wp:${n.name}${n.name === "media-text" ? "'s media" : ""} (offset ${n.m.position})`).join(" and ")}`);
+    if (!titles.some((n) => /<a\b[^>]*\shref=/.test(ownHtml(n)))) missing.push(`its title (wp:heading at offset ${titles[0].m.position})`);
+    if (missing.length) {
+      errs.push(`wp:${p.name} at offset ${p.m.position}: a card whose one destination is "${btn.attrs.url}" (its button) leaves ${missing.join(" and ")} unlinked — a visitor taps the photo or the title first, and nothing happens. Link them to the same page: the image's "linkDestination":"custom" + "href" (an <a href> around its <img>; on a wp:media-text the same two keys), the title's text in an <a href> with "style":{"elements":{"link":{"color":{"text":"inherit"}}}}. references/conversion-rules.md → "A card with one destination".`);
+    }
+  }
+  for (const n of nodes) {
+    if (isMedia(n) && mediaLink(n) !== null) {
+      const img = ownHtml(n).match(/<img\b[^>]*>/);
+      const alt = img && img[0].match(/\salt="([^"]*)"/);
+      if (img && !(alt && decodeHtmlAttr(alt[1]).trim())) {
+        errs.push(`wp:${n.name} at offset ${n.m.position}: a linked image with an empty alt — the image is the link's only content, so the link has no name (WCAG F89; a screen reader reads the address or nothing). Its alt says what it shows, in words that also name where it leads ("Citrus gummies"): references/conversion-rules.md → "A card with one destination".`);
+      }
+    }
+    if (n.name === "heading" && /<a\b[^>]*\shref=/.test(ownHtml(n)) && !n.attrs.style?.elements?.link?.color?.text) {
+      warns.push(`wp:heading at offset ${n.m.position}: its text is a link with no link colour — it takes the theme's link colour, not the heading's (dev1, 09-12-2026: the browser's blue, rgb(0,0,238)). Set "style":{"elements":{"link":{"color":{"text":"inherit"}}}} (WordPress adds has-link-color and writes the CSS itself), or a colour of the design.`);
+    }
+  }
+  return { errs, warns };
+}
+
+/**
  * Fixed px horizontal padding used to control text MEASURE.
  *
  * padding is a FIXED length: it does not shrink. Capping line length with it works at the width you
@@ -1832,6 +1968,7 @@ export function validateMarkup(markup, options = {}) {
   } else {
     for (const issue of checkBlockSerialization(markup, markers)) errors.push(issue);
     for (const issue of checkCodBrand(markup, markers)) errors.push(issue);
+    for (const issue of checkClassNameOnRoot(markup, markers)) errors.push(issue);
     for (const issue of checkFragmentTargets(markup, markers)) errors.push(issue);
     for (const issue of checkHtmlOutsideBlocks(markup, markers)) errors.push(issue);
     for (const issue of checkDividerRowsGap(markers)) warnings.push(issue);
@@ -1839,6 +1976,9 @@ export function validateMarkup(markup, options = {}) {
     for (const issue of checkBoxRowGrid(markers, options)) warnings.push(issue);
     for (const issue of checkCustomBlockOuterSpace(markers, options)) warnings.push(issue);
     for (const issue of checkNestedColumnsMinHeight(markers)) warnings.push(issue);
+    const cards = checkCardLinks(markup, markers);
+    for (const issue of cards.errs) errors.push(issue);
+    for (const issue of cards.warns) warnings.push(issue);
   }
   const imgs = checkImageAlt(markup, markers, balance.ok);
   for (const issue of imgs.errs) errors.push(issue);

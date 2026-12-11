@@ -199,7 +199,8 @@ Rule of thumb: if the URL contains a hostname you or the client control, it does
   reader reads an alt with the page's voice (WCAG 3.1.2), so English on an Arabic page is read as Arabic. **Never omit
   the attribute:** an `<img>` with no `alt` passes WordPress's own check and is served without one, and screen readers
   then read the file name (measured on dev1, 08-12-2026). (a) fails a missing alt and warns on empty ones and on an
-  alt in another script than the page's text. The alt goes with the upload too, where the store takes one.
+  alt in another script than the page's text. The alt goes with the upload too, where the store takes one. A
+  **linked** image's alt is also the link's name, never empty ("A card with one destination").
 - **No text inside an image** (WCAG 1.4.5): offers, prices, headlines and labels are blocks — over a cover's photo,
   beside an image — never pixels in the photo. Text in a picture is blurry on a phone, unread by a screen reader, and
   the merchant can neither change nor translate it. A source banner with its words in the picture → a text-free photo
@@ -559,6 +560,29 @@ flagged — those own their own inset and are each checked in their own right.
 | `<a>` plain text link | inline within `wp:paragraph` (use rich-text `<a>` tag) |
 | `<form>` | NOT supported natively. Escalate to user. |
 
+### A card with one destination — its photo and its title link there too (STRICT)
+
+A card, or a media + text block, whose action is one button (one page: a product, a category, an article) links its
+image **and** its title to that same page: the visitor taps the photo or the title first (NN/g: clicking anywhere on a
+card is expected). Found on a store's Home built with this skill (09-12-2026): taste cards and a media + text feature
+with only the button linked — tapping the photo did nothing.
+
+| Part | Setting → markup |
+|---|---|
+| the image | `"linkDestination":"custom","href":"/product_cat/citrus/"` → `<figure class="wp-block-image"><a href="/product_cat/citrus/"><img src="…" alt="Citrus gummies"/></a></figure>`; a `wp:media-text`'s media: the same two keys → `<figure class="wp-block-media-text__media"><a href="…"><img …/></a></figure>` |
+| the title | its text in an `<a href>`, link colour `inherit`: `<!-- wp:heading {"level":3,"style":{"elements":{"link":{"color":{"text":"inherit"}}}}} -->` → `<h3 class="wp-block-heading has-link-color"><a href="/product_cat/citrus/">Citrus</a></h3>`. Without the link colour the title takes the theme's link colour (dev1, 09-12-2026: the browser's blue); `inherit` keeps the heading's colour on any theme — WordPress writes that CSS itself |
+| the button | unchanged, the same url |
+| the linked image's alt | the link's name: what it shows, in words that also say where it leads ("Citrus gummies"), in the page's language. **Never empty** — an image alone in a link with an empty alt is a link with no name (WCAG F89) |
+
+- **Two destinations** (a second button, a text link to another page): link neither the image nor the title.
+- **Not this rule:** a page title (h1), an in-page jump (`#order`), a phone or mail link, a `wp:cover` (it cannot link).
+- **Keyboard:** 3 stops to one page per card (photo, title, button). WCAG lists merging them as advisory (H2), never a
+  failure. The one-stop way (Shopify Dawn: one title link stretched over the card by CSS, the photo not a link) is
+  forced CSS; here every link stays a setting the merchant can change.
+- (a) fails a card whose image or title is not linked and a linked image with an empty alt, and warns on a title link
+  with no link colour. Measured on dev1 (WordPress 7.1.5, 09-12-2026) at 390 / 768 / 1024 / 1440: the photo's and
+  the title's centres open the button's page.
+
 ## CSS → block-attribute mapping
 
 | CSS | Block JSON | Example |
@@ -610,9 +634,10 @@ Otherwise (single column of stacked content)
 
 ### Service / feature card row
 `wp:group(align:full, padding) → wp:heading(center, level:2) + wp:columns → 3× wp:column → wp:image + wp:heading(level:3) + wp:paragraph`
+— a card with a button: `wp:image(linkDestination:custom, href) + wp:heading(level:3, text in <a href>, link colour inherit) + wp:paragraph + wp:buttons → wp:button(url)`, one url in all three ("A card with one destination").
 
 ### Split media + text
-`wp:group(align:full, padding) → wp:media-text(mediaPosition:left, mediaWidth:50) → inner: wp:heading + wp:paragraph + wp:buttons`
+`wp:group(align:full, padding) → wp:media-text(mediaPosition:left, mediaWidth:50, linkDestination:custom, href) → inner: wp:heading(text in <a href>, link colour inherit) + wp:paragraph + wp:buttons` — the media, the title and the button open one page ("A card with one destination"); the same for an image column beside a text column.
 
 ### Logo strip
 `wp:group(align:full, padding) → wp:group(layout:flex, justify:space-between, flexWrap:wrap) → 5× wp:image`
