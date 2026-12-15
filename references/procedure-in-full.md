@@ -332,8 +332,9 @@ did not run. It never compares anything against `save()`, so it never replaces (
 
 **(c) The strict check — take the FIRST route that can run:**
 
-1. **The destination's own check page, in the user's logged-in browser.** The same doc names the wp-admin page
-   and the JavaScript call that returns the verdict — no API key, just a browser someone is logged into. It runs
+1. **The destination's own check page, in a browser you can drive.** The same doc names the wp-admin page
+   and the JavaScript call that returns the verdict. It needs a browser logged in to wp-admin: the user's, or your
+   own, which you can log in yourself ("Getting in" below). It runs
    the block code that site actually runs, so for that site it beats a pinned local copy: when the two disagree on a
    block, the page is right. Read the verdict through the call, never from the screen. **A page too large to
    pass through your tool's arguments:** put it on the store unpublished (a draft, where your route offers one,
@@ -346,13 +347,37 @@ did not run. It never compares anything against `save()`, so it never replaces (
    — means the store is out of policy. Tell the user before delivering and say what will not work there (a 7.0
    store flags, and does not render, a button width written as `style.dimensions.width`), and do not rewrite
    the markup into an older block form to make it pass.
-2. **The local ground-truth validator below** — when route 1 cannot run (no browser you can drive, nobody logged
-   in, or the page reports it cannot run) AND its toolbox is already installed. Do not install the toolbox
+
+   **Getting in — open the check page first and look at what answers:**
+
+   | The browser shows | It means | Do |
+   |---|---|---|
+   | the check page: `typeof window.clBlockMarkupCheck` is `"object"` | logged in | check. Ask for no link: a link replaces the login that browser already has |
+   | a sign-in page, WordPress's own or one on **another address** (a hosted shop sends you to its platform) | not logged in | never sign in there; get a link, below |
+   | a page saying the link has expired, or any other page outside the store's `/wp-admin/` | the link was used, too old or refused | ONE new link, never the old one again; refused too → route 2 |
+   | the store's own `/wp-admin/` refusing the page (HTTP `403`) | logged in, but the key's person lacks the permission that doc names | no link changes that → route 2, and name the permission to the user |
+
+   Judge by `window.clBlockMarkupCheck` and the address, never by a page's words: they come in the store's language.
+   A shop with its own domain keeps wp-admin on its other address and sends you there: that is still the store.
+
+   **The link**, where the store's docs list `wp_admin_link`: that page owns the call, its limits and its refusals, so
+   read it first. Ask, with the key you already use, for a link that lands on the check page, and open it **at once, in
+   the browser that will run the check**. It works once and only briefly: ask when that browser is ready, and never
+   fetch it from a terminal, which uses it up and logs no browser in. When the login ends, ask for a new link. The
+   door needs the key's write access, yet it only opens a login: no page, setting or order changes, so a user's "don't
+   publish" or "don't write to my store" does not rule it out (a "don't log in" does). Say in your report that you
+   logged in. Never show the link, the user included, and never write it down. **No link to be had** (the docs do not
+   list the page, or the door refuses) → route 2. Measured 15-12-2026 on hosted shops and a staging copy: the
+   platform's sign-in page, the expired page, the refused permission and the own-domain redirect.
+
+2. **The local ground-truth validator below** — when route 1 cannot run (no browser you can drive, no way in (above),
+   or the page reports it cannot run) AND its toolbox is already installed. Do not install the toolbox
    yourself: it is ~400 packages, so that is the user's call. If the page could not run because that WordPress is
    too old, the site is also outside this skill's latest-WordPress policy — say so, and remember the local verdict
    describes a newer WordPress than the site runs.
 3. **Neither can run → pause and ask.** Publish nothing. Tell the user exactly what would unblock it — "open your
-   store's wp-admin in a browser I can use, and log in", or "install the validator toolbox" — then check again.
+   store's wp-admin in a browser I can use, and log in", the missing permission by its name, or "install the validator
+   toolbox" — then check again.
    Never type a password for them, and never skip the check to finish the job.
 
 Why this order: route 1 needs nothing installed and judges against the destination's real WordPress, while

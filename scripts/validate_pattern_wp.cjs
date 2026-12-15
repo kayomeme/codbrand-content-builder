@@ -19,8 +19,8 @@
  * THE FALLBACK, NOT THE FIRST CHOICE (since 15-09-2026 — SKILL.md step 5 (c), route 2). A CodBrand
  * storefront runs the same check on its own wp-admin page, with the site's real WordPress and
  * nothing installed. Use THIS script for a publish only when BOTH hold:
- *   1. that page cannot run for this user — no browser the agent can drive, nobody logged in,
- *      or the page reports it cannot run on an older WordPress; and
+ *   1. that page cannot run here — no browser the agent can drive, no way to log it in (SKILL.md
+ *      step 5 (c), route 1), or the page reports it cannot run on an older WordPress; and
  *   2. this machine has the toolbox installed (the npm install below has been done).
  * When neither route can run, the procedure pauses and asks — it never publishes unchecked.
  * It stays the tool for checking this skill's own snippets and corpus.
