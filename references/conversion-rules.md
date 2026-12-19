@@ -569,9 +569,9 @@ with only the button linked — tapping the photo did nothing.
 
 | Part | Setting → markup |
 |---|---|
-| the image | `"linkDestination":"custom","href":"/product_cat/citrus/"` → `<figure class="wp-block-image"><a href="/product_cat/citrus/"><img src="…" alt="Citrus gummies"/></a></figure>`; a `wp:media-text`'s media: the same two keys → `<figure class="wp-block-media-text__media"><a href="…"><img …/></a></figure>` |
-| the title | its text in an `<a href>`, link colour `inherit`: `<!-- wp:heading {"level":3,"style":{"elements":{"link":{"color":{"text":"inherit"}}}}} -->` → `<h3 class="wp-block-heading has-link-color"><a href="/product_cat/citrus/">Citrus</a></h3>`. Without the link colour the title takes the theme's link colour (dev1, 09-12-2026: the browser's blue); `inherit` keeps the heading's colour on any theme — WordPress writes that CSS itself |
-| the button | unchanged, the same url |
+| the image | `"linkDestination":"custom","href":"CATEGORY_URL"` → `<figure class="wp-block-image"><a href="CATEGORY_URL"><img src="…" alt="Citrus gummies"/></a></figure>`; a `wp:media-text`'s media: the same two keys → `<figure class="wp-block-media-text__media"><a href="…"><img …/></a></figure>` |
+| the title | its text in an `<a href>`, link colour `inherit`: `<!-- wp:heading {"level":3,"style":{"elements":{"link":{"color":{"text":"inherit"}}}}} -->` → `<h3 class="wp-block-heading has-link-color"><a href="CATEGORY_URL">Citrus</a></h3>`. Without the link colour the title takes the theme's link colour (dev1, 09-12-2026: the browser's blue); `inherit` keeps the heading's colour on any theme — WordPress writes that CSS itself |
+| the button | unchanged, the same url (`CATEGORY_URL` above = the `url` the store gives for that category: `SKILL.md` step 1) |
 | the linked image's alt | the link's name: what it shows, in words that also say where it leads ("Citrus gummies"), in the page's language. **Never empty** — an image alone in a link with an empty alt is a link with no name (WCAG F89) |
 
 - **Two destinations** (a second button, a text link to another page): link neither the image nor the title.

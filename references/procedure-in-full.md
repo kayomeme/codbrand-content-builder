@@ -131,6 +131,24 @@ for you.
 - Identify layout pattern (flex row, flex column, grid) and map to a native container.
 - Inventory elements: heading levels, paragraphs, buttons, images, lists, columns, separators.
 - **Run the visual-fidelity audit** — for each element in the source, note: typography weight, font size, vertical spacing, borders, button widths, icon style, alignment. If a UI primitive (form input, currency chip, custom dropdown) has no native equivalent, draw it with core blocks and their settings — a group with a border and a grey paragraph looks like an input (`references/conversion-rules.md` → "Non-native UI primitives") — never silently drop it. A `wp:html` holds only what no core block can draw, never its look.
+- **Find where every link goes, on the store, before writing it.** List each button, linked image and linked title
+  with what it should open, then take its address from this table:
+
+  | The link opens | Its address |
+  |---|---|
+  | a product, a category, a tag, a page, a post | the `url` the store gives for that item |
+  | an item that is a draft, or that the store does not have | none: leave the button out and name it in the hand-over |
+  | "all products" | the link in the store's own menu, or a product's `url` without its last part; open it — it must answer and list products |
+  | another site or an app, on purpose (WhatsApp, a phone number, a social profile) | the source's, unchanged |
+  | a section of this same page (`#faq`) | the same `#name`, with that id on the section |
+  | anything, with no way to read the store | the source's, and the hand-over says each one is unchecked |
+
+  **Why not from the design, an example or memory:** the word before an item's name in its address is each store's own
+  choice, the rest is often not the item's name ("Citrus" at `…/bright-citrus/`), and the old address may lead nowhere.
+  Measured on three stores (18 and 19-12-2026): the product list is at `/product/` on two and at `/products/` on the
+  third, and on each store the other address is a 404; `/shop/` is a 404 on two of them. **No check in step 5 opens a
+  link**, so a button to a missing page passes them all. A design that already holds addresses is the trap: they look
+  finished. Given one, and no word about links, the smaller of two AI models copied every old address, 6 sessions of 6.
 
 Read:
 - `references/categories.md` (auto-categorization heuristics)
