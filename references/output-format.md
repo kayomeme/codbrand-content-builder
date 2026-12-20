@@ -61,8 +61,8 @@ published the site's own revision history is the durable copy.
 ## Choosing the target
 
 **Where content lands is the DESTINATION's fact, not this skill's** — get it from the destination
-(step 0), because it changes with that site. On a CodBrand storefront the answer lives under
-`/cl-api/v1/docs` → "Where your content is rendered"; the short version is:
+(step 0), because it changes with that site. On a CodBrand storefront the answer is
+`/cl-api/v1/docs/dynamic_components/chapters/where_your_content_is_rendered`; the short version is:
 
 - **`pages`** — your markup IS the page. You own everything on it.
 - **`products`** — the plugin renders its own product UI (gallery, price, quantity offers,

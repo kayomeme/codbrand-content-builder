@@ -12,7 +12,7 @@ route 2 and rule numbers are the same in both. Where this file says "below" or "
   WordPress is out of policy, not a compatibility target; say so rather than degrading the pattern to
   fit it.
 - **Check the active theme when you can.** Most routes can report it (a CodBrand storefront
-  answers `GET /me` with the active `theme`). On a CodBrand storefront expect `codbrand`, the plugin's
+  names it in `store.theme`, step 0). On a CodBrand storefront expect `codbrand`, the plugin's
   own theme: it styles no fonts, headings, buttons or colours, and `references/theme-tokens.md` says
   what it does and does not provide. If the theme is one you do not know, say so, then carry on.
   Another theme styles headings, buttons and body text itself, so some of what you emit may be
@@ -40,7 +40,7 @@ route 2 and rule numbers are the same in both. Where this file says "below" or "
   1. **Only blocks you have CONFIRMED the destination provides.** Never a third-party namespace, and
      never a `cl/` block you have not seen in that site's own block list — discover it (step 0)
      rather than guessing a name. How you discover it depends on how you reach the site: a CodBrand
-     storefront documents them under `/cl-api/v1/docs`; an MCP server or another API exposes its own
+     storefront documents them on its manual's page `dynamic_components`; an MCP server or another API exposes its own
      registry. **If you cannot confirm a block exists on the destination, do not use it** — stay on
      core blocks.
 
@@ -68,8 +68,8 @@ route 2 and rule numbers are the same in both. Where this file says "below" or "
      produces a block-editor page whose content the merchant cannot edit visually, which is a worse
      result, not a safer one.
 
-     **Establish which one before writing** (step 0), by whatever means your route offers — a COD
-     Leads storefront reports it via `GET /me` in a `builders` block, where `recommended` is the
+     **Establish which one before writing** (step 0), by whatever means your route offers — a CodBrand
+     storefront reports it in `store.builders`, where `recommended` is the
      answer and `ambiguous` says it could not decide. Do NOT guess from the theme name: a theme like
      Astra is used with Elementor and with the block editor alike, so `theme` tells you nothing here.
 
@@ -97,13 +97,24 @@ Two questions, and **the answer to the first is the user's, not this skill's**:
    content lands on each resource.
 
 **If the destination exposes docs or a block registry, read it before analysing the source.** For a
-CodBrand storefront, start at the docs index and follow it:
+CodBrand storefront, one short request says what it runs and what its manual holds:
 
 ```
-GET /cl-api/v1/docs    — the index. Skim the "Writing data" group, then follow it to
-                         dynamic_components (what you can embed, and WHERE content lands)
-                         and content_authoring (how content is stored, what is refused)
+GET /cl-api/v1/actions?_fields=store,pages   — store: its theme, page builders, designs in use, skills
+                                               pages: every page of the manual, by name
+GET /cl-api/v1/docs/<page>/chapters            the chapters of a long page, with their sizes
+GET /cl-api/v1/docs/<page>/chapters/<chapter>  one chapter
 ```
+
+The key goes in the header `Authorization: Bearer <key>`; the manual alone answers without one.
+
+Two pages matter here: `dynamic_components` (what you can embed, and WHERE content lands) and
+`content_authoring` (how content is stored, what is refused). Read the chapters this page needs.
+**Already holding the whole map (`GET /actions`)? `store` and `pages` are in it: ask for nothing again.**
+Measured on one store (20-12-2026): `/me` and the manual's index are 75,121 characters, the request above
+is 6,970; the page `dynamic_components` is 35,539, of which 20,764 are its one chapter of options. The
+whole `/openapi` is 951,265 and is made for tools that generate code; two of three sessions without the
+map had read it to learn how one page is created.
 
 Its write responses also name the governing docs in an `X-CL-Docs` header. Other routes have their
 own discovery — an MCP lists its tools, another API its own schema. **If nothing is discoverable,
@@ -214,7 +225,7 @@ Two halves, and they deliberately live in different places:
 
 | | Where | Why |
 |---|---|---|
-| **Which blocks exist, and what options each takes** | the destination site (step 0) — for a CodBrand storefront, under `/cl-api/v1/docs`; each option's exact type from the store's WordPress (rule 2 below), since the docs do not carry every one | Generated from that site's live block registry, so it cannot go stale — and it differs per site. **Never hardcode a block list or an option table in this skill.** |
+| **Which blocks exist, and what options each takes** | the destination site (step 0) — for a CodBrand storefront, its manual's page `dynamic_components`; each option's exact type from the store's WordPress (rule 2 below), since the docs do not carry every one | Generated from that site's live block registry, so it cannot go stale — and it differs per site. **Never hardcode a block list or an option table in this skill.** |
 | **How to place one in a composition** | here | Craft the API doc does not teach, and should not. |
 
 The shape is the same for every one of them — a self-closing block inside an ordinary section group:
@@ -485,8 +496,9 @@ skill's.** Use whatever tool you
 have for that site:
 
 - **An MCP server** for the site, if one is connected.
-- **The CodBrand plugin's `cl-api/v1` gateway**, if the site runs it. Start at `GET /cl-api/v1/docs`
-  and follow the "Writing data" group for the write doors, their resources and their rules. A
+- **The CodBrand plugin's `cl-api/v1` gateway**, if the site runs it. Open the action you will send
+  before you send it: `GET /cl-api/v1/actions/pages_create` gives its address, its body with an example and
+  the manual's pages to read first; `GET /cl-api/v1/actions?subject=pages` names the others. A
   reference publisher lives OUTSIDE this skill, in the sub-project that ships it.
 - **Any other REST API, WP-CLI, or a paste into the block editor's code view.** The markup is
   literal text and needs no transformation on the way in.
@@ -501,7 +513,7 @@ Whatever the route, three rules hold:
   asked to publish.
 - **On slugs:** most routes treat the slug as the identity — publishing the same slug again updates
   that row, while a new slug creates a second one. Confirm the rule for YOUR route before relying on
-  it; a CodBrand storefront documents it under `/cl-api/v1/docs`.
+  it; a CodBrand storefront documents it in `/cl-api/v1/docs/slug_idempotency`.
 
 **Forced CSS or JavaScript is handed over with its level, never written into the markup.** What no
 block setting can express (step 3) travels beside the markup as three things:
