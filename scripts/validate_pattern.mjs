@@ -1358,6 +1358,40 @@ function checkClassNameOnRoot(text, markers) {
 }
 
 /**
+ * A border colour needs the class "has-border-color" on the element that carries the border, or WordPress refuses the
+ * block ("This block contains unexpected or invalid content"). Found 20-12-2026: 17 of 40 test pages had a button with
+ * a border colour and no class; this check said nothing.
+ *
+ * Measured 22-12-2026 on the pinned @wordpress/block-library (107 types), every block saved with a border colour, then
+ * with the class taken out: the 27 blocks below (wp:image, the 27th, is judged in its own branch) write the class for
+ * `style.border.color`, and the strict check fails each of them without it. The class sits on the block's first
+ * element, except a button's <a> and a table's <table>. Not judged, because WordPress passes them or writes no class:
+ * a colour on one side only, a width or a radius with no colour, a palette name (`borderColor`), and the blocks whose
+ * save ignores a border.
+ */
+const BORDER_CLASS_BLOCKS = new Set([
+  "accordion", "accordion-heading", "accordion-item", "accordion-panel", "button", "buttons", "code", "column",
+  "columns", "comments", "cover", "details", "file", "gallery", "group", "heading", "list", "list-item", "media-text",
+  "paragraph", "preformatted", "pullquote", "quote", "social-links", "table", "verse",
+]);
+const BORDER_ELEMENT = { button: /<(a|button)\b[^>]*\bwp-block-button__link\b[^>]*>/, table: /<(table)\b[^>]*>/ };
+function checkBorderColorClass(text, markers) {
+  const issues = [];
+  for (const { open, close } of pairBlocks(markers)) {
+    if (!close || !BORDER_CLASS_BLOCKS.has(open.name)) continue;
+    const color = open.attrs?.style?.border?.color;
+    if (typeof color !== "string" || !color) continue;
+    const own = text.slice(text.indexOf("-->", open.position) + 3, close.position).replace(/^\s+/, "");
+    const tag = own.match(BORDER_ELEMENT[open.name] ?? FIRST_TAG);
+    if (!tag) continue;
+    const cls = tag[0].match(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')/);
+    if ((cls ? (cls[1] ?? cls[2]) : "").split(/\s+/).includes("has-border-color")) continue;
+    issues.push(`wp:${open.name} at offset ${open.position}: style.border.color requires the class "has-border-color" on its <${tag[1]}> — without it WordPress refuses the block ("This block contains unexpected or invalid content"). Add it to that element's class list (references/block-supports.md → "Per-side borders", rule 2)`);
+  }
+  return issues;
+}
+
+/**
  * A card with ONE destination links its photo and its title there too (found on a store's Home, 09-12-2026).
  *
  * A store's Home taste cards and its media + text feature had a photo, a heading and one button, with only the button
@@ -1969,6 +2003,7 @@ export function validateMarkup(markup, options = {}) {
     for (const issue of checkBlockSerialization(markup, markers)) errors.push(issue);
     for (const issue of checkCodBrand(markup, markers)) errors.push(issue);
     for (const issue of checkClassNameOnRoot(markup, markers)) errors.push(issue);
+    for (const issue of checkBorderColorClass(markup, markers)) errors.push(issue);
     for (const issue of checkFragmentTargets(markup, markers)) errors.push(issue);
     for (const issue of checkHtmlOutsideBlocks(markup, markers)) errors.push(issue);
     for (const issue of checkDividerRowsGap(markers)) warnings.push(issue);

@@ -216,6 +216,7 @@ Neither supersedes the other — each catches what the other structurally cannot
 |---|---|---|
 | Speed / deps | instant, zero deps | seconds, ~400 packages |
 | `cod-brand` marker, button `url` + `has-custom-font-size`, dead fragment links, emoji docs | ✅ | ❌ (WP knows nothing of our conventions) |
+| A border colour (`style.border.color`) without the class `has-border-color` | ✅ (since 22-12-2026) | ✅ |
 | A key written twice in one object of a block JSON | ✅ | only when the lost value shows in the HTML — `JSON.parse` keeps the last copy silently |
 | HTML outside any block | ✅ | reports it as `core/missing` — nothing registers a Classic block in Node (a store's check page reads it as a Classic block and passes it) |
 | Older block forms WordPress rewrites on save | ✅ the three this library has hit (numeric button `width`, cover `<span>` before its image, cover alt only on the `<img>`) | ✅ every block, via `validateBlock()` (Gotcha #7) |

@@ -55,6 +55,8 @@ any side differs; that is what the editor itself saves.
 **Rule 2 — a per-side border emits NO `has-border-color` class.** Only a flat `style.border.color`
 does. Adding the class to a per-side block is a parser error. (`conversion-rules.md` said the opposite
 until 05-09-2026 — corrected there.)
+A flat `style.border.color` REQUIRES it, on the element that carries the border: a button's `<a>`, a table's
+`<table>`, an image's `<img>`, the first element of every other block. Without it WordPress refuses the block; (a) fails it.
 
 **Rule 3 — WordPress writes `color` then `width`, per side, in T→R→B→L order** (house style — validation ignores property order, see the top of this file):
 
@@ -200,7 +202,7 @@ So if you want a dimmer overlay, change `dimRatio` to something other than 50 (e
 
 **🔴 MANDATORY: every `wp:button` MUST have `"url"` in JSON AND `href` on the `<a>`.** No exceptions. WP's button save() always renders an `<a href>`, so a button without these triggers the "Block contains unexpected or invalid content" parser error on every paste. The destination is a real one — a page, a product, or an `#anchor` that exists on the page — never a bare `#`, which goes nowhere and fails (a) as a dead link. A pill-style "badge" or a static label without click behavior is **not a `wp:button`** — use a styled `wp:group` containing a `wp:paragraph` instead. *(Corrected 16-10-2026: this line advised `"url":"#"` for a decorative button, which (a) then failed.)*
 
-> ⚠️ **High-risk block.** `wp:button` with 3+ style sub-keys (color + border + typography + spacing) is the most parser-fragile block we've seen. Many things must align exactly: which classes are present (`has-text-color` / `has-background` / `has-custom-font-size`), which element carries each style, and every value with its unit (only a zero is lenient — `0` and `0px` compare equal). Class order and style-property order are not among them (corrected 15-09-2026). **For heavily-styled buttons, prefer Strategy B in `SKILL.md` (capture from WP's Code Editor view) instead of hand-writing the JSON↔HTML pair.** It saves multiple iteration rounds.
+> ⚠️ **High-risk block.** `wp:button` with 3+ style sub-keys (color + border + typography + spacing) is the most parser-fragile block we've seen. Many things must align exactly: which classes are present (`has-text-color` / `has-background` / `has-border-color` when `style.border.color` is set / `has-custom-font-size`), which element carries each style, and every value with its unit (only a zero is lenient — `0` and `0px` compare equal). Class order and style-property order are not among them (corrected 15-09-2026). **For heavily-styled buttons, prefer Strategy B in `SKILL.md` (capture from WP's Code Editor view) instead of hand-writing the JSON↔HTML pair.** It saves multiple iteration rounds.
 
 **Serialization gotchas (cause "Block contains unexpected or invalid content" if wrong):**
 - `style.border.radius` ALWAYS serializes onto the inner `<a>` element, NEVER on the wrapper `<div>`. The wrapper div has no inline `style` attribute when border is set.
